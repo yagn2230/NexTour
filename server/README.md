@@ -12,6 +12,14 @@ For the NexTour monorepo, configure Render with root directory `server`, build c
 
 The existing login response issues a JWT when `JWT_SECRET` is configured. Protected APIs validate bearer JWTs and retain validated session-cookie support for existing clients. The frontend stores a returned token and sends it as a bearer token while continuing to send credentialed cookies.
 
+## Demo data seeder
+
+Run `npm run seed:demo -- --dry-run` to generate and validate sample documents without connecting to MongoDB. To seed a development database, set `DEMO_SEED_PASSWORD` to a password at least 12 characters long, configure `MONGODB_URI`, and run `npm run seed:demo`. All generated accounts use that password; their reserved email domain is `demo.nextour.test`. The script refuses to run with `NODE_ENV=production` unless `--allow-production` is explicitly supplied.
+
+The script is repeatable: demo users, trips, reviews, payments, and conversations use stable reserved IDs and are replaced rather than duplicated. It creates 100 accounts (one dedicated demo admin, 20 approved organizers, and 79 travelers), 80 destinations, 60 trips, 750 join requests, 500 booking/payment records, 500 reviews, and profile notifications. The dedicated demo admin is separate from any existing administrator. `--reset-demo` first removes only records attached to the seeder's reserved trip IDs and clears those trip/review references from user arrays; it does not delete users or destinations. Review and payment records are for demonstration only. Payment amounts follow the app's per-person booking price; the trip's total budget is stored separately.
+
+The existing schema does not define destination descriptions, seasons, budgets, cover images, organizer specializations as a separate field, trip difficulty, or a standalone meeting-point field. Destination records therefore use the existing country/state/city/famous-place fields; organizer bio/preferences and trip activity preferences/itinerary locations carry the closest supported information. No schema changes are made.
+
 ## Destinations and trips
 
 The API allows credentialed requests from `http://localhost:5173` and `http://127.0.0.1:5173` by default. Public destination endpoints:
