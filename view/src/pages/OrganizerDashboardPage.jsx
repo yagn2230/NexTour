@@ -32,7 +32,8 @@ import { tripService } from "../services/tripService";
 import { API_BASE_URL } from "../utils/api";
 import { formatCurrency } from "../utils/formatters";
 import { isVerifiedOrganizer } from "../utils/organizerAccess";
-import { DEFAULT_TRIP_CATEGORIES } from "../constants/tripCategories";
+import DashboardSkeleton from "../components/common/DashboardSkeleton";
+import ProfileSkeleton from "../components/common/ProfileSkeleton";
 
 const ProfilePage = lazy(() => import("./Profile/ProfilePage"));
 
@@ -330,6 +331,7 @@ function RevenueAnalytics() {
   const [analytics, setAnalytics] = useState(null);
   const [loadedPeriod, setLoadedPeriod] = useState("");
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -349,9 +351,14 @@ function RevenueAnalytics() {
         }
       })
     return () => { active = false; };
-  }, [period]);
+  }, [period, reloadKey]);
 
   const loading = loadedPeriod !== period;
+  const retry = () => {
+    setError("");
+    setLoadedPeriod("");
+    setReloadKey((key) => key + 1);
+  };
   const series = analytics?.series || [];
   const maxRevenue = Math.max(...series.map((point) => point.revenue), 1);
   const points = series.map((point, index) => {
@@ -404,10 +411,10 @@ function RevenueAnalytics() {
             ))}
           </div>
         </div>
-        {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+        {error && <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={retry} className="font-bold underline">Try again</button></div>}
         {loading ? (
-          <p role="status" className="mt-5 rounded-xl bg-slate-50 p-8 text-center text-sm text-slate-500">Loading revenue data…</p>
-        ) : (
+          <div className="mt-5"><DashboardSkeleton cards={0} rows={4} showHeader={false} /></div>
+        ) : error ? null : (
           <div className="mt-5">
             <svg viewBox="0 0 720 240" role="img" aria-label={`${labels[period]} collected revenue graph`} className="h-56 w-full overflow-visible">
               {[30, 74, 118, 162, 206].map((y) => <line key={y} x1="24" x2="696" y1={y} y2={y} stroke="#e2e8f0" strokeDasharray="4 5" />)}
@@ -726,6 +733,7 @@ function JoinRequestManagement({ trips, onChanged }) {
   const [selectedTripId, setSelectedTripId] = useState(trips[0]?._id || "");
   const [requestResult, setRequestResult] = useState({ tripId: "", detail: null, error: "" });
   const [processingId, setProcessingId] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!selectedTripId) {
@@ -744,11 +752,15 @@ function JoinRequestManagement({ trips, onChanged }) {
         });
       });
     return () => { active = false; };
-  }, [selectedTripId]);
+  }, [selectedTripId, reloadKey]);
 
   const visibleDetail = requestResult.tripId === selectedTripId ? requestResult.detail : null;
   const loading = Boolean(selectedTripId && requestResult.tripId !== selectedTripId);
   const error = requestResult.tripId === selectedTripId ? requestResult.error : "";
+  const retryRequests = () => {
+    setRequestResult({ tripId: "", detail: null, error: "" });
+    setReloadKey((key) => key + 1);
+  };
   const decideRequest = async (request, decision) => {
     const applicantName = request.applicant?.name || "this traveler";
     const actionLabel = decision === "accept" ? "Accept" : "Reject";
@@ -786,9 +798,9 @@ function JoinRequestManagement({ trips, onChanged }) {
           </label>
         )}
       </div>
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={retryRequests} className="font-bold underline">Try again</button></div>}
       {loading ? (
-        <p role="status" className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Loading join requests…</p>
+        <DashboardSkeleton cards={0} rows={3} showHeader={false} />
       ) : !trips.length ? (
         <p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-600">Create a trip before managing join requests.</p>
       ) : visibleDetail?.requests?.length ? (
@@ -895,7 +907,7 @@ function PaymentManagement({ bookings, stats, loading, error, onChanged }) {
       </div>
       {(error || actionError) && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error || actionError}</p>}
       {loading ? (
-        <p role="status" className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Loading payment records…</p>
+        <DashboardSkeleton cards={0} rows={4} showHeader={false} />
       ) : bookings.length ? (
         <div className="divide-y divide-slate-100">
           {bookings.map((booking) => (
@@ -949,8 +961,9 @@ export default function OrganizerDashboardPage() {
   const [bookings, setBookings] = useState([]);
   const [paymentStats, setPaymentStats] = useState({});
   const [stats, setStats] = useState(null);
-  const [tripCategories, setTripCategories] = useState(DEFAULT_TRIP_CATEGORIES);
+  const [tripCategories, setTripCategories] = useState([]);
   const [tripCategoriesError, setTripCategoriesError] = useState("");
+  const [tripCategoriesReloadKey, setTripCategoriesReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -976,7 +989,7 @@ export default function OrganizerDashboardPage() {
         if (active) setTripCategoriesError(settingsError.message || "Unable to load current trip categories.");
       });
     return () => { active = false; };
-  }, []);
+  }, [tripCategoriesReloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -1002,6 +1015,11 @@ export default function OrganizerDashboardPage() {
   }, [reloadKey]);
 
   const dashboardStats = stats || {};
+  const retryTripCategories = () => {
+    setTripCategories([]);
+    setTripCategoriesError("");
+    setTripCategoriesReloadKey((key) => key + 1);
+  };
   const startEditingTrip = (trip) => {
     setError("");
     setEditingTrip(trip);
@@ -1016,7 +1034,7 @@ export default function OrganizerDashboardPage() {
       totalBudget: trip.totalBudget ?? "",
       pricePerPerson: trip.pricePerPerson ?? "",
       maxMembers: trip.maxMembers ?? 1,
-      category: trip.category || "Other",
+      category: trip.category || "",
       transportation: trip.transportation || "Other",
     });
   };
@@ -1071,6 +1089,10 @@ export default function OrganizerDashboardPage() {
     const maxMembers = Number(editForm.maxMembers);
     if (!editForm.title.trim() || !editForm.city.trim() || !editForm.state.trim() || !editForm.country.trim()) {
       setError("Enter a trip title and complete destination.");
+      return;
+    }
+    if (!editForm.category) {
+      setError(tripCategoriesError || "Choose a trip category.");
       return;
     }
     if (!editForm.startDate || !editForm.endDate || editForm.endDate < editForm.startDate) {
@@ -1155,7 +1177,7 @@ export default function OrganizerDashboardPage() {
             </header>
 
             {needsDashboardData && error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={() => { setError(""); setLoading(true); setReloadKey((key) => key + 1); }} className="font-bold underline">Try again</button></div>}
-            {needsDashboardData && loading && <p role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">Loading organizer dashboard…</p>}
+            {needsDashboardData && loading && <DashboardSkeleton cards={4} rows={4} />}
 
             {needsDashboardData && !loading && !error && (
               <div id="organizer-dashboard-panel" role="tabpanel" aria-label={sectionLabels[activeTab]} tabIndex={0}>
@@ -1181,7 +1203,7 @@ export default function OrganizerDashboardPage() {
             {activeTab === "create-trip" && <div role="tabpanel" aria-label={sectionLabels[activeTab]}><CreateTrip embedded onCreated={() => { refreshDashboard(); setActiveTab("dashboard-trips"); }} /></div>}
             {profileSections[activeTab] && (
               <div role="tabpanel" aria-label={sectionLabels[activeTab]}>
-                <Suspense fallback={<p role="status" className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">Loading profile section…</p>}>
+                <Suspense fallback={<ProfileSkeleton />}>
                   <ProfilePage
                     embedded
                     initialRole="organizer"
@@ -1204,7 +1226,7 @@ export default function OrganizerDashboardPage() {
               <label className="text-sm font-semibold text-slate-700">City<input required value={editForm.city} onChange={(event) => setEditForm((current) => ({ ...current, city: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
               <label className="text-sm font-semibold text-slate-700">State / region<input required value={editForm.state} onChange={(event) => setEditForm((current) => ({ ...current, state: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
               <label className="text-sm font-semibold text-slate-700">Country<input required value={editForm.country} onChange={(event) => setEditForm((current) => ({ ...current, country: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">Trip category<select value={editForm.category} onChange={(event) => setEditForm((current) => ({ ...current, category: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-teal-700">{tripCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select>{tripCategoriesError && <span role="status" className="mt-1 block text-xs font-normal text-amber-700">{tripCategoriesError}</span>}</label>
+              <div><label className="text-sm font-semibold text-slate-700">Trip category<select value={editForm.category} onChange={(event) => setEditForm((current) => ({ ...current, category: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-teal-700">{!editForm.category && <option value="" disabled>{tripCategories.length ? "Select a category" : tripCategoriesError ? "No categories available" : "Loading categories…"}</option>}{editForm.category && !tripCategories.includes(editForm.category) && <option value={editForm.category}>{editForm.category}</option>}{tripCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>{tripCategoriesError && <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal text-amber-700"><span>{tripCategoriesError}</span><button type="button" onClick={retryTripCategories} className="font-bold underline">Try again</button></p>}</div>
               <label className="text-sm font-semibold text-slate-700">Transportation<select value={editForm.transportation} onChange={(event) => setEditForm((current) => ({ ...current, transportation: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-teal-700">{tripTransportations.map((transportation) => <option key={transportation} value={transportation}>{transportation}</option>)}</select></label>
               <label className="text-sm font-semibold text-slate-700">Start date<input type="date" required value={editForm.startDate} onChange={(event) => setEditForm((current) => ({ ...current, startDate: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
               <label className="text-sm font-semibold text-slate-700">End date<input type="date" required min={editForm.startDate} value={editForm.endDate} onChange={(event) => setEditForm((current) => ({ ...current, endDate: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>

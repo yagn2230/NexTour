@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FiActivity, FiArrowRight, FiMap, FiUserCheck, FiUsers } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { adminService } from "../../services/adminService";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const cards = [
   ["Total users", "totalUsers", FiUsers],
@@ -32,9 +33,9 @@ export default function AdminDashboard() {
     return () => { active = false; };
   }, []);
 
-  if (loading) return <LoadingState />;
+  if (loading) return <DashboardSkeleton cards={6} rows={4} />;
   if (error) return <ErrorState message={error} onRetry={() => window.location.reload()} />;
-  if (!stats) return <ErrorState message="The server returned an unexpected dashboard response." />;
+  if (!stats) return <ErrorState message="The server returned an unexpected dashboard response." onRetry={() => window.location.reload()} />;
 
   return (
     <section className="mx-auto max-w-7xl space-y-7">
@@ -105,10 +106,6 @@ export default function AdminDashboard() {
 
 function QuickAction({ to, title, detail }) {
   return <Link to={to} className="group rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#00796B]/30"><h2 className="font-bold text-gray-900 group-hover:text-[#00796B]">{title}</h2><p className="mt-1 text-sm text-gray-500">{detail}</p></Link>;
-}
-
-function LoadingState() {
-  return <div className="rounded-2xl border border-gray-200 bg-white py-20 text-center text-sm font-semibold text-gray-500" role="status">Loading dashboard…</div>;
 }
 
 function ErrorState({ message, onRetry }) {

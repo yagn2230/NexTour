@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FiDownload, FiRefreshCw, FiShield } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import { adminService } from "../../services/adminService";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const dateLabel = (value) => value
   ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
@@ -94,7 +95,7 @@ export default function NoShowAppeals() {
           <div><h2 className="text-xl font-black text-gray-900">Frequent no-show accounts</h2><p className="mt-1 text-sm text-gray-500">Three or more recorded no-shows trigger a 30-day restriction and admin review.</p></div>
           <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-800">{offenders.length} flagged</span>
         </div>
-        {loading ? <p role="status" className="mt-4 rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">Loading review queue…</p> : offenders.length ? (
+        {loading ? <DashboardSkeleton cards={0} rows={3} showHeader={false} /> : offenders.length ? (
           <div className="mt-4 divide-y divide-gray-100">
             {offenders.map((offender) => (
               <article key={offender._id} className="flex flex-wrap items-center gap-3 py-3">
@@ -115,7 +116,7 @@ export default function NoShowAppeals() {
             <option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option><option value="">All appeals</option>
           </select>
         </header>
-        {loading ? <p role="status" className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm font-semibold text-gray-500">Loading appeals…</p> : appeals.length ? appeals.map((appeal) => (
+        {loading ? <DashboardSkeleton cards={0} rows={5} showHeader={false} /> : appeals.length ? appeals.map((appeal) => (
           <article key={appeal._id} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><h3 className="font-bold text-gray-900">{appeal.traveler?.fullName || "Traveler"} · {appeal.trip?.title || "Trip"}</h3><p className="mt-1 text-xs text-gray-500">{appeal.traveler?.email || "No email"} · submitted {dateLabel(appeal.createdAt)} · {appeal.traveler?.noShowCount || 0} current no-show(s)</p></div>

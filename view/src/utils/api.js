@@ -42,7 +42,19 @@ export const apiFetch = async (endpoint, options = {}) => {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      const details = Array.isArray(data.errors) ? data.errors.join(" ") : "";
+      const details = Array.isArray(data.errors)
+        ? data.errors
+          .map((item) => {
+            if (typeof item === "string") return item;
+            if (!item || typeof item !== "object") return "";
+            const field = item.field || item.path || item.param;
+            const message = item.message || item.msg;
+            if (!message) return "";
+            return field ? `${field}: ${message}` : message;
+          })
+          .filter(Boolean)
+          .join("; ")
+        : "";
       const error = new Error([data.message, details].filter(Boolean).join(": ") || `API Error: ${response.status} ${response.statusText}`);
       error.status = response.status;
       throw error;

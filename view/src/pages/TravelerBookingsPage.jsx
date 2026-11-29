@@ -9,6 +9,7 @@ import { paymentService } from "../services/paymentService";
 import { attendanceService } from "../services/attendanceService";
 import { profileService } from "../services/profileService";
 import { formatCurrency } from "../utils/formatters";
+import DashboardSkeleton from "../components/common/DashboardSkeleton";
 
 const statusClass = {
   Pending: "bg-amber-100 text-amber-900",
@@ -59,6 +60,12 @@ export default function TravelerBookingsPage({ embedded = false }) {
   const [processingRazorpayId, setProcessingRazorpayId] = useState("");
   const [processingTrustId, setProcessingTrustId] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const retryBookings = () => {
+    setLoading(true);
+    setError("");
+    setRefreshKey((key) => key + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -216,7 +223,7 @@ export default function TravelerBookingsPage({ embedded = false }) {
           <Link to="/chats" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:border-teal-700 hover:text-teal-800"><FiMessageCircle />My chats</Link>
         </header>
 
-        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+        {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span>{!bookings.length && !loading && <button type="button" onClick={retryBookings} className="font-bold underline">Try again</button>}</div>}
         {paymentNotice && <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">{paymentNotice}</p>}
         {import.meta.env.DEV && (
           <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
@@ -224,7 +231,7 @@ export default function TravelerBookingsPage({ embedded = false }) {
           </p>
         )}
         {loading ? (
-          <p role="status" className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm font-semibold text-slate-500">Loading bookings…</p>
+          <DashboardSkeleton cards={0} rows={3} showHeader={false} />
         ) : bookings.length ? (
           <section aria-label="My trip bookings" className="space-y-4">
             {bookings.map((booking) => {
@@ -253,7 +260,7 @@ export default function TravelerBookingsPage({ embedded = false }) {
                           <p className="basis-full text-sm text-amber-900">Pay the organizer directly in cash. They must confirm receipt before your booking is confirmed.</p>
                         ) : booking.paymentMethod === "Razorpay" ? (
                           <p className="basis-full text-sm text-amber-900">Complete the secure Razorpay checkout to confirm your booking.</p>
-                        ) : (
+                        ) : error ? null : (
                           <p className="basis-full text-sm text-amber-900">Your place is reserved. Choose Razorpay online checkout or pay the organizer in cash.</p>
                         )}
                         {booking.paymentMethod !== "Cash" && (

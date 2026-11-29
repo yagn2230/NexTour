@@ -4,8 +4,21 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import { useAuth } from "../hooks/useAuth";
 import { chatService } from "../services/chatService";
+import DashboardSkeleton from "../components/common/DashboardSkeleton";
+import Loader from "../components/common/Loader";
 
 const userIdOf = (value) => value?._id?.toString() || value?.id?.toString() || value?.toString() || "";
+
+const MESSAGE_PAGE_SIZE = 50;
+const EMPTY_MESSAGES = [];
+
+const mergeMessages = (current, incoming) => {
+  const messagesById = new Map(current.map((message) => [message._id, message]));
+  incoming.forEach((message) => messagesById.set(message._id, message));
+  return [...messagesById.values()].sort(
+    (first, second) => new Date(first.sentAt) - new Date(second.sentAt),
+  );
+};
 
 const timeLabel = (value) => value
   ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
@@ -25,15 +38,37 @@ export default function ChatPage({ embedded = false }) {
   const [embeddedConversationId, setEmbeddedConversationId] = useState("");
   const conversationId = embedded ? embeddedConversationId : routeConversationId;
   const [conversations, setConversations] = useState([]);
-  const [messages, setMessages] = useState([]);
+  const [messagesState, setMessagesState] = useState({ conversationId: "", items: EMPTY_MESSAGES });
+  const [olderMessagesState, setOlderMessagesState] = useState({ conversationId: "", available: false });
   const [conversationDetail, setConversationDetail] = useState(null);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [conversationReloadKey, setConversationReloadKey] = useState(0);
   const messagesEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+  const preserveScrollRef = useRef(false);
+  const previousScrollRef = useRef({ top: 0, height: 0 });
+  const shouldScrollToBottomRef = useRef(true);
+  const conversationIdRef = useRef(conversationId);
+  const initialMessagePageLoadedRef = useRef("");
+  const messages = messagesState.conversationId === conversationId
+    ? messagesState.items
+    : EMPTY_MESSAGES;
+  const hasOlderMessages = olderMessagesState.conversationId === conversationId
+    && olderMessagesState.available;
+
+  const retryChat = () => {
+    setError("");
+    setLoading(true);
+    setMessagesLoading(Boolean(conversationId));
+    setConversationReloadKey((key) => key + 1);
+    setRefreshKey((key) => key + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -56,7 +91,13 @@ export default function ChatPage({ embedded = false }) {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [conversationReloadKey]);
+
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+    initialMessagePageLoadedRef.current = "";
+    shouldScrollToBottomRef.current = true;
+  }, [conversationId]);
 
   useEffect(() => {
     if (!conversationId) return undefined;
@@ -67,7 +108,21 @@ export default function ChatPage({ embedded = false }) {
         const response = await chatService.getMessages(conversationId);
         if (!active) return;
         setConversationDetail(response.data?.conversation || null);
-        setMessages(response.data?.messages || []);
+        const latestMessages = response.data?.messages || [];
+        if (initialMessagePageLoadedRef.current !== conversationId) {
+          setOlderMessagesState({
+            conversationId,
+            available: latestMessages.length === MESSAGE_PAGE_SIZE,
+          });
+          initialMessagePageLoadedRef.current = conversationId;
+        }
+        setMessagesState((current) => ({
+          conversationId,
+          items: mergeMessages(
+            current.conversationId === conversationId ? current.items : [],
+            latestMessages,
+          ),
+        }));
         setError("");
         if (!isAdmin) {
           await chatService.markRead(conversationId);
@@ -87,14 +142,23 @@ export default function ChatPage({ embedded = false }) {
   }, [conversationId, isAdmin, refreshKey]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const container = messagesContainerRef.current;
+    if (preserveScrollRef.current && container) {
+      const { top, height } = previousScrollRef.current;
+      container.scrollTop = top + container.scrollHeight - height;
+      preserveScrollRef.current = false;
+      return;
+    }
+    if (shouldScrollToBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [messages]);
 
   const selectedConversation = conversations.find((item) => userIdOf(item._id) === conversationId);
   const matchingDetail = userIdOf(conversationDetail?._id) === conversationId
     ? conversationDetail
     : null;
-  const activeConversation = selectedConversation || matchingDetail;
+  const activeConversation = matchingDetail || selectedConversation;
   const peer = activeConversation && !isAdmin ? otherParticipant(activeConversation, currentUserId) : null;
   const participantLabel = isAdmin && activeConversation
     ? `${activeConversation.organizer?.fullName || "Organizer"} ↔ ${activeConversation.traveler?.fullName || "Traveler"}`
@@ -109,6 +173,48 @@ export default function ChatPage({ embedded = false }) {
     )
   );
 
+  const loadOlderMessages = async () => {
+    const oldestMessage = messages[0];
+    if (!conversationId || !oldestMessage?.sentAt || loadingOlderMessages) return;
+    const requestedConversationId = conversationId;
+    const container = messagesContainerRef.current;
+    previousScrollRef.current = {
+      top: container?.scrollTop || 0,
+      height: container?.scrollHeight || 0,
+    };
+    setLoadingOlderMessages(true);
+    setError("");
+    try {
+      const response = await chatService.getMessages(
+        requestedConversationId,
+        MESSAGE_PAGE_SIZE,
+        oldestMessage.sentAt,
+      );
+      if (conversationIdRef.current !== requestedConversationId) return;
+      const olderMessages = response.data?.messages || [];
+      setOlderMessagesState({
+        conversationId: requestedConversationId,
+        available: olderMessages.length === MESSAGE_PAGE_SIZE,
+      });
+      if (olderMessages.length) {
+        preserveScrollRef.current = true;
+        setMessagesState((current) => ({
+          conversationId: requestedConversationId,
+          items: mergeMessages(
+            olderMessages,
+            current.conversationId === requestedConversationId ? current.items : [],
+          ),
+        }));
+      }
+    } catch (loadError) {
+      if (conversationIdRef.current === requestedConversationId) {
+        setError(loadError.message || "Unable to load older messages.");
+      }
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  };
+
   const sendMessage = async (event) => {
     event.preventDefault();
     const message = draft.trim();
@@ -118,6 +224,7 @@ export default function ChatPage({ embedded = false }) {
     try {
       await chatService.sendMessage(conversationId, message);
       setDraft("");
+      shouldScrollToBottomRef.current = true;
       setRefreshKey((key) => key + 1);
     } catch (sendError) {
       setError(sendError.message || "Unable to send your message.");
@@ -138,7 +245,7 @@ export default function ChatPage({ embedded = false }) {
           {!isAdmin && <Link to="/bookings" className="text-sm font-bold text-teal-800 hover:underline">My bookings</Link>}
         </header>}
 
-        {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+        {error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={retryChat} className="font-bold underline">Try again</button></div>}
 
         <section aria-label={embedded ? "Trip chats" : "Private trip chats"} className="grid min-h-[65vh] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[320px_minmax(0,1fr)]">
           <aside className={`${conversationId ? "hidden md:block" : "block"} border-b border-slate-200 md:border-b-0 md:border-r`}>
@@ -147,7 +254,7 @@ export default function ChatPage({ embedded = false }) {
               <p className="mt-1 text-xs text-slate-500">{conversations.length} conversation{conversations.length === 1 ? "" : "s"}</p>
             </div>
             {loading ? (
-              <p role="status" className="p-5 text-sm text-slate-500">Loading conversations…</p>
+              <div className="p-3"><DashboardSkeleton cards={0} rows={3} showHeader={false} /></div>
             ) : conversations.length ? (
               <ul className="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto">
                 {conversations.map((conversation) => {
@@ -206,8 +313,27 @@ export default function ChatPage({ embedded = false }) {
                   <p className="truncate text-xs text-slate-500">{participantLabel} · {activeConversation.status}</p>
                   </div>
                 </header>
-                <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 px-4 py-5 sm:px-6">
-                  {messagesLoading && !visibleMessages.length && <p role="status" className="text-center text-sm text-slate-500">Loading messages…</p>}
+                <div
+                  ref={messagesContainerRef}
+                  onScroll={(event) => {
+                    const container = event.currentTarget;
+                    shouldScrollToBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+                  }}
+                  className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 px-4 py-5 sm:px-6"
+                >
+                  {hasOlderMessages && (
+                    <div className="text-center">
+                      <button
+                        type="button"
+                        onClick={loadOlderMessages}
+                        disabled={loadingOlderMessages}
+                        className="rounded-lg px-3 py-2 text-xs font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+                      >
+                        {loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
+                      </button>
+                    </div>
+                  )}
+                  {messagesLoading && !visibleMessages.length && <div className="py-4 text-center"><Loader label="Loading messages…" /></div>}
                   {visibleMessages.map((item) => {
                     const mine = userIdOf(item.sender) === currentUserId;
                     return (
@@ -232,7 +358,7 @@ export default function ChatPage({ embedded = false }) {
                         event.currentTarget.form?.requestSubmit();
                       }
                     }} placeholder="Write a message…" className="max-h-32 min-h-12 flex-1 resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-teal-700" />
-                    <button type="submit" disabled={!draft.trim() || sending} className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-teal-800 text-white hover:bg-teal-900 disabled:opacity-50" aria-label="Send message"><FiSend /></button>
+                    <button type="submit" disabled={!draft.trim() || sending} className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-teal-800 text-white hover:bg-teal-900 disabled:opacity-50" aria-label={sending ? "Sending message" : "Send message"}>{sending ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <FiSend />}</button>
                   </form>
                 ) : (
                   <p className="border-t border-slate-100 bg-slate-50 px-4 py-4 text-center text-xs text-slate-500">

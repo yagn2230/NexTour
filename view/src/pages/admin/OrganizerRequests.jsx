@@ -3,6 +3,7 @@ import { FiRefreshCw, FiSearch } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import { Link } from "react-router-dom";
 import { adminService } from "../../services/adminService";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const PAGE_SIZE = 8;
 
@@ -107,7 +108,7 @@ export default function OrganizerRequests() {
         <label className="flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 px-3.5 focus-within:border-[#00796B]"><FiSearch className="text-gray-400" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} type="search" placeholder="Search organizers" className="w-full bg-transparent text-sm outline-none sm:w-64" /></label>
       </div>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
-      {loading && <p role="status">Loading organizer requests...</p>}
+      {loading && <DashboardSkeleton cards={0} rows={5} showHeader={false} />}
       {!loading && !error && visibleUsers.length === 0 && <p className="rounded-2xl bg-white p-8 text-gray-500">{search ? "No organizers match your search." : tab === "pending" ? "There are no pending organizer requests." : "There are no approved organizers yet."}</p>}
       <div className="grid gap-5">
         {visibleUsers.map((user) => (

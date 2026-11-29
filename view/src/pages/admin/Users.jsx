@@ -10,6 +10,7 @@ import EditUserModal from "../../components/admin/users/EditUserModal";
 import UserFilters from "../../components/admin/users/UserFilters";
 import UserSearch from "../../components/admin/users/UserSearch";
 import UserTable from "../../components/admin/users/UserTable";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const PAGE_SIZE = 10;
 
@@ -150,7 +151,7 @@ export default function Users() {
 
       {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={loadUsers} className="font-bold underline">Try again</button></div>}
       {loading ? (
-        <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center text-sm font-semibold text-gray-500" role="status">Loading users…</div>
+        <DashboardSkeleton cards={0} rows={6} showHeader={false} />
       ) : (
         <UserTable
           users={visibleUsers}

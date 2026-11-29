@@ -5,6 +5,7 @@ import { FiArrowLeft, FiCheck, FiFileText, FiShield, FiTrash2, FiUploadCloud } f
 import Navbar from "../components/Navbar";
 import { authService } from "../services/authService";
 import { api } from "../utils/api";
+import Loader from "../components/common/Loader";
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -79,6 +80,7 @@ export default function OrganizerApplication() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [identityFile, setIdentityFile] = useState(null);
   const [status, setStatus] = useState("loading");
+  const [statusReloadKey, setStatusReloadKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -98,7 +100,12 @@ export default function OrganizerApplication() {
         }
       });
     return () => { active = false; };
-  }, []);
+  }, [statusReloadKey]);
+
+  const retryStatus = () => {
+    setStatus("loading");
+    setStatusReloadKey((key) => key + 1);
+  };
 
   const updateField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -227,8 +234,8 @@ export default function OrganizerApplication() {
             </div>
           </header>
 
-          {status === "loading" && <p className="px-5 py-10 text-center text-sm font-semibold text-slate-500" role="status">Checking application status…</p>}
-          {status === "error" && <p className="m-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">Unable to verify your account. Refresh and try again.</p>}
+          {status === "loading" && <div className="flex justify-center px-5 py-10"><Loader label="Checking application status…" /></div>}
+          {status === "error" && <div className="m-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert"><span>Unable to verify your account.</span><button type="button" onClick={retryStatus} className="font-bold underline">Try again</button></div>}
           {status === "Pending" && <div className="m-5 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900"><p className="font-bold">Organizer verification pending</p><p className="mt-1 text-sm">Our team is reviewing your application. You will be notified when a decision is made.</p></div>}
           {status === "Approved" && <div className="m-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900"><p className="font-bold">You are a verified organizer.</p><Link to="/create-trip" className="mt-2 inline-block text-sm font-bold underline">Create a trip</Link></div>}
 

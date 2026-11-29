@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   FiMap,
@@ -18,16 +18,9 @@ import { API_BASE_URL } from "../utils/api.js";
 import { isVerifiedOrganizer } from "../utils/organizerAccess";
 import { tripService } from "../services/tripService";
 import { toast } from "react-hot-toast";
-
-const destinationGroups = [
-  { title: "Africa", countries: ["South Africa", "Morocco", "Egypt", "Tanzania"] },
-  { title: "Asia", countries: ["Thailand", "Japan", "Indonesia", "India"] },
-  { title: "Europe", countries: ["Iceland", "Italy", "Spain", "Portugal", "Greece"] },
-  { title: "Americas", countries: ["Canada", "United States", "Mexico", "Brazil", "Peru", "Colombia"] },
-  { title: "Oceania", countries: ["Australia", "New Zealand"] },
-];
-
-const indiaRegions = ["North", "South", "North East", "West"];
+import { useTrips } from "../hooks/useTrips";
+import { getPopularTripDestinations } from "../utils/tripDiscovery";
+import DestinationSkeleton from "./common/DestinationSkeleton";
 
 const destinationPath = (params) => `/explore?${new URLSearchParams(params).toString()}`;
 
@@ -35,7 +28,12 @@ const Navbar = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { logout, user, isAdmin } = useAuth();
+  const { trips, loading: tripsLoading, error: tripsError, fetchApprovedTrips } = useTrips();
   const isOrganizer = isVerifiedOrganizer(user);
+  const popularDestinations = useMemo(
+    () => getPopularTripDestinations(trips),
+    [trips],
+  );
   const [searchDraft, setSearchDraft] = useState(() => ({
     source: location.search,
     value: new URLSearchParams(location.search).get("search") || "",
@@ -213,11 +211,11 @@ const Navbar = () => {
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
 
         {/* ---------- Logo ---------- */}
-        <Link to="/" className="group flex shrink-0 items-center gap-3">
+        <Link to="/" aria-label="NexTour home" className="group flex shrink-0 items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-[13px] bg-gradient-to-br from-[#006f68] to-[#00796B] shadow-[0_4px_12px_rgba(0,111,104,0.25)] transition-transform duration-200 group-hover:scale-105">
-            <FiMap className="text-[22px] text-white" />
+            <FiMap aria-hidden="true" className="text-[22px] text-white" />
           </div>
-          <div className="flex items-center leading-none">
+          <div className="flex items-center leading-none max-[440px]:hidden">
             <span className="text-[26px] font-black tracking-[-1.2px] text-gray-900">
               Nex
             </span>
@@ -228,7 +226,7 @@ const Navbar = () => {
         </Link>
 
         {/* ---------- Nav Links ---------- */}
-        <nav className="hidden items-center gap-9 md:flex">
+        <nav className="hidden items-center gap-5 md:flex xl:gap-9">
           {navLinks.map((link) => {
             const active = isActive(link.path);
             return (
@@ -273,62 +271,31 @@ const Navbar = () => {
                 id="destination-mega-menu"
                 className="fixed left-1/2 top-[76px] z-50 w-[min(1100px,calc(100vw-24px))] -translate-x-1/2 rounded-3xl border border-gray-100 bg-white p-5 shadow-[0_18px_50px_rgba(0,0,0,0.18)] sm:p-8"
               >
-                <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-6 lg:gap-x-0 lg:gap-y-0">
-                  {destinationGroups.map((group) => (
-                    <section key={group.title} className="flex min-h-56 flex-col border-gray-200 lg:border-r lg:px-5 first:lg:pl-2 last:lg:border-r-0">
-                      <h2 className="mb-4 text-base font-bold text-gray-900">{group.title}</h2>
-                      <ul className="space-y-2.5">
-                        {group.countries.map((country) => (
-                          <li key={country}>
-                            <Link
-                              to={destinationPath({ country })}
-                              onClick={() => setDestinationsOpen(false)}
-                              className="text-sm text-gray-700 transition-colors hover:text-[#00796B]"
-                            >
-                              {country}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                      <Link
-                        to={destinationPath({ region: group.title })}
-                        onClick={() => setDestinationsOpen(false)}
-                        className="mt-auto pt-5 text-sm font-semibold text-gray-800 hover:text-[#00796B]"
-                      >
-                        All trips to {group.title}
-                      </Link>
-                    </section>
-                  ))}
-                  <section className="flex min-h-56 flex-col lg:px-5 lg:pr-2">
-                    <h2 className="mb-4 text-base font-bold text-gray-900">Highlights</h2>
-                    <div className="mb-4 rounded-xl bg-[#f1f8f7] p-3">
-                      <Link
-                        to={destinationPath({ country: "India" })}
-                        onClick={() => setDestinationsOpen(false)}
-                        className="text-sm font-bold text-[#00796B] hover:underline"
-                      >
-                        India
-                      </Link>
-                      <ul className="mt-2 space-y-2 border-l border-[#00796B]/20 pl-3">
-                        {indiaRegions.map((region) => (
-                          <li key={region}>
-                            <Link
-                              to={destinationPath({ country: "India", indiaRegion: region })}
-                              onClick={() => setDestinationsOpen(false)}
-                              className="text-sm text-gray-700 transition-colors hover:text-[#00796B]"
-                            >
-                              {region}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <ul className="space-y-2.5">
-                      <li><Link to={destinationPath({ country: "Iceland" })} onClick={() => setDestinationsOpen(false)} className="text-sm text-gray-700 hover:text-[#00796B]">Iceland</Link></li>
-                      <li><Link to={destinationPath({ country: "Japan" })} onClick={() => setDestinationsOpen(false)} className="text-sm text-gray-700 hover:text-[#00796B]">Japan</Link></li>
-                      <li><Link to={destinationPath({ category: "Beach" })} onClick={() => setDestinationsOpen(false)} className="text-sm text-gray-700 hover:text-[#00796B]">On the beach</Link></li>
+                <div className="max-w-4xl">
+                  <h2 className="mb-4 text-base font-bold text-gray-900">Destinations with approved trips</h2>
+                  {tripsLoading ? (
+                    <DestinationSkeleton count={4} variant="list" />
+                  ) : popularDestinations.length > 0 ? (
+                    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      {popularDestinations.map(({ destination, tripCount }) => (
+                        <li key={destination}>
+                          <Link
+                            to={destinationPath({ search: destination })}
+                            onClick={() => setDestinationsOpen(false)}
+                            className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-gray-700 transition-colors hover:bg-[#f1f8f7] hover:text-[#00796B]"
+                          >
+                            <span className="truncate">{destination}</span>
+                            <span className="shrink-0 text-xs text-gray-400">{tripCount}</span>
+                          </Link>
+                        </li>
+                      ))}
                     </ul>
-                  </section>
+                  ) : (
+                    <p role={tripsError ? "alert" : "status"} className="text-sm text-gray-500">
+                      {tripsError || "No approved destinations yet."}
+                      {tripsError && <button type="button" onClick={fetchApprovedTrips} className="ml-2 font-semibold text-[#00796B] hover:underline">Try again</button>}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -336,7 +303,7 @@ const Navbar = () => {
         </nav>
 
         {/* ---------- Right Side ---------- */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 max-[440px]:gap-2">
           <button
             type="button"
             data-destination-menu
@@ -433,12 +400,14 @@ const Navbar = () => {
           {!isAdmin && (
             <Link
               to={isOrganizer ? "/create-trip" : "/organizer/apply"}
-              className="group flex h-[46px] items-center gap-2 rounded-full bg-gradient-to-r from-[#006f68] to-[#00796B] px-5 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(0,111,104,0.30)] transition-all duration-300 hover:-translate-y-[2px] hover:shadow-[0_8px_22px_rgba(0,111,104,0.45)]"
+              aria-label={isOrganizer ? "Plan a trip" : "Become an organizer"}
+              className="group flex h-[46px] shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#006f68] to-[#00796B] px-3 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(0,111,104,0.30)] transition-all duration-300 hover:-translate-y-[2px] hover:shadow-[0_8px_22px_rgba(0,111,104,0.45)] sm:gap-2 sm:px-5 sm:text-sm"
             >
-              {isOrganizer ? "Plan Trip" : "Become an organizer"}
+              <span className="grid h-5 w-5 place-items-center sm:hidden"><FiUsers size={17} aria-hidden="true" /></span>
+              <span className="hidden sm:inline">{isOrganizer ? "Plan Trip" : "Become an organizer"}</span>
               <FiArrowRight
                 size={16}
-                className="transition-transform duration-300 group-hover:translate-x-1"
+                className="hidden transition-transform duration-300 group-hover:translate-x-1 sm:block"
               />
             </Link>
           )}
@@ -451,10 +420,11 @@ const Navbar = () => {
             <button
               type="button"
               onClick={handleSignIn}
-              className="hidden h-[46px] items-center gap-2 rounded-full border border-gray-200 bg-white px-5 text-sm font-semibold text-gray-700 shadow-[0_2px_6px_rgba(0,0,0,0.04)] transition-all duration-200 hover:-translate-y-[1px] hover:border-[#006f68] hover:text-[#006f68] hover:shadow-[0_6px_16px_rgba(0,111,104,0.15)] sm:flex"
+              aria-label="Sign in"
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 shadow-[0_2px_6px_rgba(0,0,0,0.04)] transition-all duration-200 hover:-translate-y-[1px] hover:border-[#006f68] hover:text-[#006f68] hover:shadow-[0_6px_16px_rgba(0,111,104,0.15)] xl:h-[46px] xl:gap-2 xl:px-5 xl:text-sm"
             >
-              <FiUser size={16} />
-              Sign In
+              <FiUser aria-hidden="true" size={16} />
+              <span className="hidden max-[440px]:inline xl:inline">Sign In</span>
             </button>
           ) : (
             /* ---------- Logged IN: Avatar + dropdown with Sign Out ---------- */
@@ -598,61 +568,28 @@ const Navbar = () => {
               All trips
             </Link>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {destinationGroups.map((group) => (
-              <section key={group.title} className="border-b border-gray-100 pb-4 last:border-0">
-                <h3 className="mb-2 text-sm font-bold text-gray-900">{group.title}</h3>
-                <div className="flex flex-wrap gap-2">
-                  {group.countries.map((country) => (
-                    <Link
-                      key={country}
-                      to={destinationPath({ country })}
-                      onClick={() => setDestinationsOpen(false)}
-                      className="rounded-full bg-gray-50 px-3 py-1.5 text-sm text-gray-700 hover:bg-[#f1f8f7] hover:text-[#00796B]"
-                    >
-                      {country}
-                    </Link>
-                  ))}
-                </div>
+          {tripsLoading ? (
+            <DestinationSkeleton count={4} variant="list" />
+          ) : popularDestinations.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {popularDestinations.map(({ destination, tripCount }) => (
                 <Link
-                  to={destinationPath({ region: group.title })}
+                  key={destination}
+                  to={destinationPath({ search: destination })}
                   onClick={() => setDestinationsOpen(false)}
-                  className="mt-3 inline-block text-sm font-semibold text-[#00796B]"
+                  className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-gray-700 hover:bg-[#f1f8f7] hover:text-[#00796B]"
                 >
-                  All trips to {group.title}
+                  <span className="truncate">{destination}</span>
+                  <span className="shrink-0 text-xs text-gray-400">{tripCount}</span>
                 </Link>
-              </section>
-            ))}
-            <section>
-              <h3 className="mb-2 text-sm font-bold text-gray-900">Highlights</h3>
-              <div className="mb-3 rounded-xl bg-[#f1f8f7] p-3">
-                <Link
-                  to={destinationPath({ country: "India" })}
-                  onClick={() => setDestinationsOpen(false)}
-                  className="text-sm font-bold text-[#00796B]"
-                >
-                  India
-                </Link>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {indiaRegions.map((region) => (
-                    <Link
-                      key={region}
-                      to={destinationPath({ country: "India", indiaRegion: region })}
-                      onClick={() => setDestinationsOpen(false)}
-                      className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700 hover:text-[#00796B]"
-                    >
-                      {region}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link to={destinationPath({ country: "Iceland" })} onClick={() => setDestinationsOpen(false)} className="rounded-full bg-gray-50 px-3 py-1.5 text-sm text-gray-700">Iceland</Link>
-                <Link to={destinationPath({ country: "Japan" })} onClick={() => setDestinationsOpen(false)} className="rounded-full bg-gray-50 px-3 py-1.5 text-sm text-gray-700">Japan</Link>
-                <Link to={destinationPath({ category: "Beach" })} onClick={() => setDestinationsOpen(false)} className="rounded-full bg-gray-50 px-3 py-1.5 text-sm text-gray-700">On the beach</Link>
-              </div>
-            </section>
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p role={tripsError ? "alert" : "status"} className="text-sm text-gray-500">
+              {tripsError || "No approved destinations yet."}
+              {tripsError && <button type="button" onClick={fetchApprovedTrips} className="ml-2 font-semibold text-[#00796B] hover:underline">Try again</button>}
+            </p>
+          )}
         </div>
       )}
     </header>

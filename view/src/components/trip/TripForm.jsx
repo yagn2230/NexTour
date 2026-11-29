@@ -9,7 +9,6 @@ import StepBudget from "./StepBudget";
 import StepItinerary from "./StepItinerary";
 import StepPreferences from "./StepPreferences";
 import StepReview from "./StepReview";
-import { DEFAULT_TRIP_CATEGORIES } from "../../constants/tripCategories";
 import { platformService } from "../../services/platformService";
 
 const initialForm = {
@@ -20,7 +19,7 @@ const initialForm = {
   state: "",
   city: "",
   famousPlaces: [],
-  category: "Adventure",
+  category: "",
   coverImage: { url: "", alt: "Trip cover image" },
   images: [],
   startDate: "",
@@ -78,8 +77,9 @@ export default function TripForm({ onCreated }) {
   const [form, setForm] = useState(initialForm);
   const [currentStep, setCurrentStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [categories, setCategories] = useState(DEFAULT_TRIP_CATEGORIES);
+  const [categories, setCategories] = useState([]);
   const [categoryError, setCategoryError] = useState("");
+  const [categoriesReloadKey, setCategoriesReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -106,11 +106,19 @@ export default function TripForm({ onCreated }) {
         }
       })
       .catch((error) => {
-        if (active) setCategoryError(error.message || "Unable to load current trip categories; using defaults.");
+        if (active) {
+          setCategories([]);
+          setCategoryError(error.message || "Unable to load current trip categories.");
+        }
       });
     return () => { active = false; };
-  }, []);
+  }, [categoriesReloadKey]);
 
+  const retryCategories = () => {
+    setCategories([]);
+    setCategoryError("");
+    setCategoriesReloadKey((key) => key + 1);
+  };
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   const updateDates = (key, value) => {
@@ -187,7 +195,7 @@ export default function TripForm({ onCreated }) {
           startTime: "",
           endTime: "",
           estimatedCost: 0,
-          category: categories.includes("Other") ? "Other" : categories[0],
+          category: categories[0] || "",
           notes: "",
         }],
       })),
@@ -205,6 +213,10 @@ export default function TripForm({ onCreated }) {
   };
 
   const goNext = () => {
+    if (currentStep === 0 && categories.length === 0) {
+      toast.error(categoryError || "Trip categories are still loading.");
+      return;
+    }
     const error = stepValidators[currentStep](form);
     if (error) {
       toast.error(error);
@@ -222,10 +234,10 @@ export default function TripForm({ onCreated }) {
     }
 
     const incompleteActivity = form.itinerary.some((day) =>
-      day.activities.some((activity) => !activity.title.trim())
+      day.activities.some((activity) => !activity.title.trim() || !activity.category)
     );
     if (incompleteActivity) {
-      toast.error("Add a title to each itinerary activity or remove the empty activity.");
+      toast.error("Give each itinerary activity a title and category, or remove it.");
       setCurrentStep(3);
       return;
     }
@@ -272,7 +284,7 @@ export default function TripForm({ onCreated }) {
 
   const stepProps = { form, update: (key, value) => update(key, value), updateDates };
   const content = [
-    <StepBasicInfo key="basic" {...stepProps} categories={categories} categoryError={categoryError} />,
+    <StepBasicInfo key="basic" {...stepProps} categories={categories} categoryError={categoryError} onRetryCategories={retryCategories} />,
     <StepBudget key="budget" {...stepProps} />,
     <StepPreferences key="preferences" {...stepProps} />,
     <StepItinerary

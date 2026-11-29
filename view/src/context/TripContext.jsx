@@ -1,10 +1,10 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { tripService } from '../services/tripService';
 import { TripContext } from './tripContextInstance';
 
 export const TripProvider = ({ children }) => {
   const [trips, setTrips] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const fetchApprovedTrips = useCallback(async (params = {}) => {
@@ -19,6 +19,23 @@ export const TripProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    tripService.getApprovedTrips()
+      .then((res) => {
+        if (active) setTrips(res.trips || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to fetch trips');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const value = {

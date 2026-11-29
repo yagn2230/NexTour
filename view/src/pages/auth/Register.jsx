@@ -167,13 +167,14 @@ export default function Register() {
 
                         {/* Full Name */}
                         <div>
-                            <label className="block mb-2 text-sm font-semibold text-gray-700">
+                            <label htmlFor="register-full-name" className="block mb-2 text-sm font-semibold text-gray-700">
                                 Full Name
                             </label>
                             <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 transition-all duration-200 focus-within:border-[#00796B] focus-within:ring-4 focus-within:ring-[#00796B]/10">
                                 <FiUser className="text-gray-400 text-[17px]" />
                                 <input
                                     type="text"
+                                    id="register-full-name"
                                     name="fullName"
                                     placeholder="John Doe"
                                     value={formData.fullName}
@@ -186,13 +187,14 @@ export default function Register() {
 
                         {/* Email */}
                         <div>
-                            <label className="block mb-2 text-sm font-semibold text-gray-700">
+                            <label htmlFor="register-email" className="block mb-2 text-sm font-semibold text-gray-700">
                                 Email Address
                             </label>
                             <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 transition-all duration-200 focus-within:border-[#00796B] focus-within:ring-4 focus-within:ring-[#00796B]/10">
                                 <FiMail className="text-gray-400 text-[17px]" />
                                 <input
                                     type="email"
+                                    id="register-email"
                                     name="email"
                                     placeholder="john@example.com"
                                     value={formData.email}
@@ -205,13 +207,14 @@ export default function Register() {
 
                         {/* Phone */}
                         <div>
-                            <label className="block mb-2 text-sm font-semibold text-gray-700">
+                            <label htmlFor="register-phone" className="block mb-2 text-sm font-semibold text-gray-700">
                                 Phone Number
                             </label>
                             <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 transition-all duration-200 focus-within:border-[#00796B] focus-within:ring-4 focus-within:ring-[#00796B]/10">
                                 <FiPhone className="text-gray-400 text-[17px]" />
                                 <input
                                     type="text"
+                                    id="register-phone"
                                     name="phone"
                                     placeholder="+91 9876543210"
                                     value={formData.phone}
@@ -223,13 +226,14 @@ export default function Register() {
 
                         {/* Password */}
                         <div>
-                            <label className="block mb-2 text-sm font-semibold text-gray-700">
+                            <label htmlFor="register-password" className="block mb-2 text-sm font-semibold text-gray-700">
                                 Password
                             </label>
                             <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 transition-all duration-200 focus-within:border-[#00796B] focus-within:ring-4 focus-within:ring-[#00796B]/10">
                                 <FiLock className="text-gray-400 text-[17px]" />
                                 <input
                                     type="password"
+                                    id="register-password"
                                     name="password"
                                     placeholder="••••••••"
                                     value={formData.password}
@@ -244,13 +248,14 @@ export default function Register() {
 
                         {/* Confirm Password */}
                         <div>
-                            <label className="block mb-2 text-sm font-semibold text-gray-700">
+                            <label htmlFor="register-confirm-password" className="block mb-2 text-sm font-semibold text-gray-700">
                                 Confirm Password
                             </label>
                             <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 transition-all duration-200 focus-within:border-[#00796B] focus-within:ring-4 focus-within:ring-[#00796B]/10">
                                 <FiLock className="text-gray-400 text-[17px]" />
                                 <input
                                     type="password"
+                                    id="register-confirm-password"
                                     name="confirmPassword"
                                     placeholder="••••••••"
                                     value={formData.confirmPassword}

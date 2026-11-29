@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FiMapPin, FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import { adminService } from "../../services/adminService";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const EMPTY_DESTINATION = { country: "", state: "", city: "", famousPlaces: "" };
 
@@ -166,7 +167,7 @@ export default function Settings() {
   };
 
   const inputClass = "mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-[#00796B] focus:ring-4 focus:ring-[#00796B]/10";
-  if (loading) return <div className="rounded-2xl border border-gray-200 bg-white py-20 text-center text-sm font-semibold text-gray-500" role="status">Loading platform settings…</div>;
+  if (loading) return <DashboardSkeleton cards={2} rows={5} />;
 
   return (
     <section className="mx-auto max-w-7xl space-y-7">

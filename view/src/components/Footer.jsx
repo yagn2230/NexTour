@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { useMemo } from "react";
 import {
   FiMap,
   FiChevronRight,
@@ -8,11 +9,19 @@ import {
 import { useAuth } from "../hooks/useAuth";
 import { isVerifiedOrganizer } from "../utils/organizerAccess";
 import { toast } from "react-hot-toast";
+import { useTrips } from "../hooks/useTrips";
+import { getPopularTripDestinations } from "../utils/tripDiscovery";
+import DestinationSkeleton from "./common/DestinationSkeleton";
 
 const Footer = () => {
   const navigate = useNavigate();
   const { isAuthenticated, loading, logout, user, isAdmin } = useAuth();
+  const { trips, loading: tripsLoading, error: tripsError, fetchApprovedTrips } = useTrips();
   const isOrganizer = isVerifiedOrganizer(user);
+  const popularDestinations = useMemo(
+    () => getPopularTripDestinations(trips, 5),
+    [trips],
+  );
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -32,14 +41,6 @@ const Footer = () => {
     { label: "Explore all trips", to: "/explore" },
     { label: "How it works", to: "/how-it-works" },
     { label: "Become a trip leader", to: "/organizer/apply" },
-  ];
-
-  const destinationLinks = [
-    { label: "Amalfi Coast", search: "Amalfi Coast", color: "#f59e0b" },
-    { label: "Japan", search: "Japan", color: "#ec4899" },
-    { label: "Patagonia", search: "Patagonia", color: "#10b981" },
-    { label: "Iceland", search: "Iceland", color: "#06b6d4" },
-    { label: "Serengeti", search: "Serengeti", color: "#8b5cf6" },
   ];
 
   const accountLinks = isAuthenticated
@@ -136,21 +137,25 @@ const Footer = () => {
             Popular searches
           </h4>
           <ul className="flex flex-col gap-3">
-            {destinationLinks.map((link) => (
-              <li key={link.label}>
-                <Link
-                  to={`/explore?${new URLSearchParams({ search: link.search })}`}
-                  className="group inline-flex items-center gap-2 text-sm text-gray-500 transition-all duration-150 hover:pl-1 hover:font-medium hover:text-[#00796B]"
-                >
-                  <FiMapPin
-                    size={13}
-                    className="transition-transform duration-200 group-hover:scale-125"
-                    style={{ color: link.color }}
-                  />
-                  {link.label}
-                </Link>
+            {tripsLoading ? (
+              <li><DestinationSkeleton count={4} variant="list" /></li>
+            ) : popularDestinations.map(({ destination }) => (
+                <li key={destination}>
+                  <Link
+                    to={`/explore?${new URLSearchParams({ search: destination })}`}
+                    className="group inline-flex items-center gap-2 text-sm text-gray-500 transition-all duration-150 hover:pl-1 hover:font-medium hover:text-[#00796B]"
+                  >
+                    <FiMapPin size={13} className="transition-transform duration-200 group-hover:scale-125" />
+                    {destination}
+                  </Link>
+                </li>
+              ))}
+            {!tripsLoading && popularDestinations.length === 0 && (
+              <li role={tripsError ? "alert" : "status"} className="text-sm text-gray-500">
+                {tripsError || "No approved destinations yet."}
+                {tripsError && <button type="button" onClick={fetchApprovedTrips} className="ml-2 font-semibold text-[#00796B] underline">Try again</button>}
               </li>
-            ))}
+            )}
           </ul>
         </div>
 

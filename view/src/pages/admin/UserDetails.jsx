@@ -3,6 +3,7 @@ import { FiArrowLeft, FiCalendar, FiMail, FiMapPin, FiShield, FiUser } from "rea
 import { Link, useParams } from "react-router-dom";
 import { adminService } from "../../services/adminService";
 import { getTripsFromResponse, getUserEmail, getUserFromResponse, getUserName, getUserRole, getUserStatus } from "../../utils/adminUsers";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 export default function UserDetails() {
   const { userId } = useParams();
@@ -10,6 +11,7 @@ export default function UserDetails() {
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -34,10 +36,10 @@ export default function UserDetails() {
     };
     loadDetails();
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, reloadKey]);
 
-  if (loading) return <div className="py-20 text-center text-sm font-semibold text-gray-500" role="status">Loading user details…</div>;
-  if (error) return <div className="mx-auto max-w-4xl rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert"><p>{error}</p><Link to="/admin/users" className="mt-3 inline-flex font-bold underline">Back to users</Link></div>;
+  if (loading) return <DashboardSkeleton cards={2} rows={3} />;
+  if (error) return <div className="mx-auto max-w-4xl rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert"><p>{error}</p><button type="button" onClick={() => { setLoading(true); setError(""); setReloadKey((key) => key + 1); }} className="mt-3 mr-4 font-bold underline">Try again</button><Link to="/admin/users" className="mt-3 inline-flex font-bold underline">Back to users</Link></div>;
   if (!user) return null;
 
   return (

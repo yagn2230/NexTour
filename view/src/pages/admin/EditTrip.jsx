@@ -5,6 +5,7 @@ import { toast } from "react-hot-toast";
 import { adminService } from "../../services/adminService";
 import TripItineraryEditor from "../../components/admin/trips/TripItineraryEditor";
 import { getTripFromResponse, getTripImage, getTripValue } from "../../utils/adminTrips";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const fieldList = [
   ["title", "Trip title", "text", true],
@@ -51,6 +52,7 @@ export default function EditTrip() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -73,16 +75,19 @@ export default function EditTrip() {
     };
     loadTrip();
     return () => { active = false; };
-  }, [tripId]);
+  }, [tripId, reloadKey]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSaving(true);
+    const { pricePerPerson, ...tripFields } = form;
     try {
       await adminService.updateTripAdmin(tripId, {
-        ...form,
+        ...tripFields,
         totalBudget: Number(form.totalBudget),
-        ...(form.pricePerPerson !== "" ? { pricePerPerson: Number(form.pricePerPerson) } : {}),
+        ...(pricePerPerson !== "" && pricePerPerson !== null && pricePerPerson !== undefined
+          ? { pricePerPerson: Number(pricePerPerson) }
+          : {}),
         maxMembers: Number(form.maxMembers),
         status: form.status,
         isFeatured: form.isFeatured,
@@ -98,8 +103,8 @@ export default function EditTrip() {
     }
   };
 
-  if (loading) return <div className="py-20 text-center text-sm font-semibold text-gray-500" role="status">Loading trip…</div>;
-  if (error) return <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert"><p>{error}</p><Link to="/admin/trips" className="mt-3 inline-flex font-bold underline">Back to trips</Link></div>;
+  if (loading) return <DashboardSkeleton cards={2} rows={3} />;
+  if (error) return <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert"><p>{error}</p><button type="button" onClick={() => { setLoading(true); setError(""); setReloadKey((key) => key + 1); }} className="mt-3 mr-4 font-bold underline">Try again</button><Link to="/admin/trips" className="mt-3 inline-flex font-bold underline">Back to trips</Link></div>;
   if (!trip || !form) return null;
 
   const inputClass = "mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-[#00796B] focus:ring-4 focus:ring-[#00796B]/10";

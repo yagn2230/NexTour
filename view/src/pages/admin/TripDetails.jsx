@@ -5,12 +5,14 @@ import { adminService } from "../../services/adminService";
 import { formatCurrency, formatDate } from "../../utils/formatters";
 import TripItinerary from "../../components/admin/trips/TripItinerary";
 import { getTripFromResponse, getTripImage, getTripLocation, getTripOrganizer, getTripStatus, getTripValue } from "../../utils/adminTrips";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 export default function TripDetails() {
   const { tripId } = useParams();
   const [trip, setTrip] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -30,10 +32,10 @@ export default function TripDetails() {
     };
     loadTrip();
     return () => { active = false; };
-  }, [tripId]);
+  }, [tripId, reloadKey]);
 
-  if (loading) return <div className="py-20 text-center text-sm font-semibold text-gray-500" role="status">Loading trip details…</div>;
-  if (error) return <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert"><p>{error}</p><Link to="/admin/trips" className="mt-3 inline-flex font-bold underline">Back to trips</Link></div>;
+  if (loading) return <DashboardSkeleton cards={2} rows={3} />;
+  if (error) return <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800" role="alert"><p>{error}</p><button type="button" onClick={() => { setLoading(true); setError(""); setReloadKey((key) => key + 1); }} className="mt-3 mr-4 font-bold underline">Try again</button><Link to="/admin/trips" className="mt-3 inline-flex font-bold underline">Back to trips</Link></div>;
   if (!trip) return null;
   const image = getTripImage(trip);
   const itinerary = Array.isArray(trip.itinerary) ? trip.itinerary : [];

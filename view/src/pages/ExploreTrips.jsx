@@ -6,7 +6,7 @@ import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
 import { platformService } from "../services/platformService";
 import { tripService } from "../services/tripService";
-import { DEFAULT_TRIP_CATEGORIES } from "../constants/tripCategories";
+import TripSkeleton from "../components/common/TripSkeleton";
 const regions = ["Africa", "Asia", "Europe", "Americas", "Oceania"];
 const transportations = ["Car", "Bus", "Train", "Flight", "Bike", "Other"];
 const filterKeys = [
@@ -20,7 +20,7 @@ export default function ExploreTrips() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated, user } = useAuth();
   const [trips, setTrips] = useState([]);
-  const [categories, setCategories] = useState(DEFAULT_TRIP_CATEGORIES);
+  const [categories, setCategories] = useState([]);
   const [categoryError, setCategoryError] = useState("");
   const [wishlist, setWishlist] = useState({ userId: null, tripIds: [] });
   const [sortPanelOpen, setSortPanelOpen] = useState(false);
@@ -31,6 +31,7 @@ export default function ExploreTrips() {
   }));
   const [loadedKey, setLoadedKey] = useState(null);
   const [loadError, setLoadError] = useState({ key: null, message: "" });
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -112,6 +113,7 @@ export default function ExploreTrips() {
     selectedCategory, selectedOrganizerId, selectedMonth, selectedOrganizerLanguage, selectedMinBudget,
     selectedMaxBudget, selectedMinDays, selectedMaxDays, selectedTransportation,
   ].join("\u0000");
+  const currentRequestKey = `${requestKey}\u0000${retryKey}`;
 
   useEffect(() => {
     let active = true;
@@ -139,23 +141,23 @@ export default function ExploreTrips() {
       .catch((loadError) => {
         if (active) {
           setLoadError({
-            key: requestKey,
+            key: currentRequestKey,
             message: loadError.message || "Unable to load approved trips.",
           });
         }
       })
       .finally(() => {
-        if (active) setLoadedKey(requestKey);
+        if (active) setLoadedKey(currentRequestKey);
       });
     return () => { active = false; };
   }, [
     search, selectedCountry, selectedRegion, selectedIndiaRegion, selectedCategory,
     selectedOrganizerId, selectedMonth, selectedMinBudget, selectedMaxBudget,
-    selectedOrganizerLanguage, selectedMinDays, selectedMaxDays, selectedTransportation, requestKey,
+    selectedOrganizerLanguage, selectedMinDays, selectedMaxDays, selectedTransportation, requestKey, currentRequestKey,
   ]);
 
-  const loading = loadedKey !== requestKey;
-  const error = loadError.key === requestKey ? loadError.message : "";
+  const loading = loadedKey !== currentRequestKey;
+  const error = loadError.key === currentRequestKey ? loadError.message : "";
   const visibleTrips = loading ? [] : trips;
 
   useEffect(() => {
@@ -380,8 +382,13 @@ export default function ExploreTrips() {
         )}
 
         <p className="text-sm font-medium text-slate-500">{loading ? "Finding trips…" : `${sortedTrips.length} trip${sortedTrips.length === 1 ? "" : "s"} found`}</p>
-        {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
-        {loading && <p role="status">Loading approved trips...</p>}
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-red-700">
+            <span>{error}</span>
+            <button type="button" onClick={() => setRetryKey((current) => current + 1)} className="font-bold underline">Try again</button>
+          </div>
+        )}
+        {loading && <TripSkeleton count={8} />}
         {!loading && !error && visibleTrips.length === 0 && (
           <div className="rounded-2xl bg-white p-8 text-gray-500">
             <p>No approved trips found{selectedOrganizerId ? " for this trip leader" : selectedIndiaRegion ? ` in ${selectedIndiaRegion} India` : selectedCountry ? ` in ${selectedCountry}` : selectedRegion ? ` in ${selectedRegion}` : ""}.</p>
@@ -389,7 +396,7 @@ export default function ExploreTrips() {
           </div>
         )}
 
-        <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        {!loading && !error && <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {tripsToRender.map((trip) => (
             <div key={trip._id} className="min-w-0">
               <ExploreTripCard
@@ -404,7 +411,7 @@ export default function ExploreTrips() {
               />
             </div>
           ))}
-        </div>
+        </div>}
       </main>
     </div>
   );

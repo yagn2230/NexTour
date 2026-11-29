@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { adminService } from "../../services/adminService";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 export default function Analytics() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -19,12 +21,18 @@ export default function Analytics() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [reloadKey]);
 
   const monthly = useMemo(() => makeMonthlySeries(stats), [stats]);
-  if (loading) return <StatePanel role="status">Loading analytics…</StatePanel>;
-  if (error) return <StatePanel role="alert" error>{error}</StatePanel>;
-  if (!stats) return <StatePanel role="alert" error>The server returned an unexpected analytics response.</StatePanel>;
+  const retry = () => {
+    setLoading(true);
+    setError("");
+    setStats(null);
+    setReloadKey((key) => key + 1);
+  };
+  if (loading) return <DashboardSkeleton cards={4} rows={6} />;
+  if (error) return <StatePanel role="alert" error onRetry={retry}>{error}</StatePanel>;
+  if (!stats) return <StatePanel role="alert" error onRetry={retry}>The server returned an unexpected analytics response.</StatePanel>;
 
   return (
     <section className="mx-auto max-w-7xl space-y-6">
@@ -85,8 +93,8 @@ function RankedList({ title, subtitle, items, labelKey, countKey, empty }) {
   );
 }
 
-function StatePanel({ children, error, role }) {
-  return <div role={role} className={`rounded-2xl border p-8 text-sm ${error ? "border-red-200 bg-red-50 text-red-800" : "border-gray-200 bg-white text-gray-500"}`}>{children}</div>;
+function StatePanel({ children, error, role, onRetry }) {
+  return <div role={role} className={`rounded-2xl border p-8 text-sm ${error ? "border-red-200 bg-red-50 text-red-800" : "border-gray-200 bg-white text-gray-500"}`}>{children}{onRetry && <button type="button" onClick={onRetry} className="ml-3 font-bold underline">Try again</button>}</div>;
 }
 
 function makeMonthlySeries(stats) {

@@ -4,6 +4,8 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import ReportModal from "../components/ReportModal";
 import ReviewCard from "../components/Profile/Common/ReviewCard";
+import ProfileSkeleton from "../components/common/ProfileSkeleton";
+import EmptyState from "../components/Profile/Common/EmptyState";
 import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
 import { resolveProfileImageUrl } from "./Profile/profileAdapter";
@@ -15,6 +17,7 @@ export default function PublicTravelerProfile() {
   const { user, isAuthenticated } = useAuth();
   const [reportTarget, setReportTarget] = useState(null);
   const [result, setResult] = useState({ identifier: "", profile: null, error: "" });
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -26,7 +29,7 @@ export default function PublicTravelerProfile() {
         if (active) setResult({ identifier, profile: null, error: loadError.message || "Unable to load this profile." });
       });
     return () => { active = false; };
-  }, [identifier]);
+  }, [identifier, retryKey]);
 
   const loading = result.identifier !== identifier;
   const profile = loading ? null : result.profile;
@@ -36,8 +39,9 @@ export default function PublicTravelerProfile() {
       <Navbar />
       <main className="mx-auto max-w-5xl space-y-6 px-5 py-9 sm:px-8">
         <Link to="/organizer/dashboard" className="inline-flex text-sm font-bold text-teal-800 hover:underline">Back to organizer dashboard</Link>
-        {loading && <p role="status" className="rounded-2xl bg-white p-10 text-center text-sm font-semibold text-slate-500">Loading traveler profile…</p>}
-        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+        {loading && <ProfileSkeleton />}
+        {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}<button type="button" onClick={() => { setResult({ identifier: "", profile: null, error: "" }); setRetryKey((current) => current + 1); }} className="ml-3 font-bold underline">Try again</button></div>}
+        {!loading && !error && !profile && <EmptyState title="Traveler profile not found" description="This profile may no longer be available." />}
         {!loading && !error && profile && (
           <>
             <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">

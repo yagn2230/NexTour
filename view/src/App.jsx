@@ -3,7 +3,7 @@ import './App.css'
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import Navbar from './components/Navbar.jsx'
-import LoadingSkeleton from './components/Profile/Common/LoadingSkeleton.jsx'
+import DashboardSkeleton from './components/common/DashboardSkeleton.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 const ProfilePage = lazy(() => import('./pages/Profile/ProfilePage.jsx'))
 const Login = lazy(() => import('./pages/auth/Login.jsx'))
@@ -40,7 +40,7 @@ function App() {
   return (
     <BrowserRouter>
       <Toaster position="top-right" toastOptions={{ duration: 3500 }} />
-      <Suspense fallback={<main className="mx-auto max-w-7xl px-5 py-16 sm:px-8"><LoadingSkeleton /></main>}>
+      <Suspense fallback={<main className="mx-auto max-w-7xl px-5 py-16 sm:px-8"><DashboardSkeleton cards={3} rows={2} /></main>}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />

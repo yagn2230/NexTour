@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FiMapPin } from "react-icons/fi";
 import { destinationService } from "../../services/destinationService";
+import Loader from "../common/Loader";
 
 const fieldClass = "mt-1.5 h-[46px] w-full rounded-xl border border-gray-200 bg-[#f8faf9] px-4 text-sm text-gray-900 outline-none transition-all duration-200 focus:border-[#00796B] focus:ring-4 focus:ring-[#00796B]/10 disabled:cursor-not-allowed disabled:opacity-60";
 
@@ -35,6 +36,7 @@ export default function DestinationPicker({ form, update }) {
   const [placesLocation, setPlacesLocation] = useState({ country: "", state: "", city: "" });
   const [countriesLoading, setCountriesLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -43,13 +45,16 @@ export default function DestinationPicker({ form, update }) {
         if (active) setCountries(Array.isArray(response.countries) ? response.countries : []);
       })
       .catch((loadError) => {
-        if (active) setError(loadError.message || "Unable to load countries.");
+        if (active) {
+          setCountries([]);
+          setError(loadError.message || "Unable to load countries.");
+        }
       })
       .finally(() => {
         if (active) setCountriesLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (!form.country) {
@@ -65,12 +70,13 @@ export default function DestinationPicker({ form, update }) {
       })
       .catch((loadError) => {
         if (active) {
+          setStates([]);
           setStatesCountry(form.country);
           setError(loadError.message || "Unable to load states.");
         }
       }), 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [form.country]);
+  }, [form.country, reloadKey]);
 
   useEffect(() => {
     if (!form.state || !form.country) {
@@ -86,12 +92,13 @@ export default function DestinationPicker({ form, update }) {
       })
       .catch((loadError) => {
         if (active) {
+          setCities([]);
           setCitiesLocation({ country: form.country, state: form.state });
           setError(loadError.message || "Unable to load cities.");
         }
       }), 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [form.country, form.state]);
+  }, [form.country, form.state, reloadKey]);
 
   useEffect(() => {
     if (!form.country || !form.state || !form.city) {
@@ -107,12 +114,13 @@ export default function DestinationPicker({ form, update }) {
       })
       .catch((loadError) => {
         if (active) {
+          setPlaces([]);
           setPlacesLocation({ country: form.country, state: form.state, city: form.city });
           setError(loadError.message || "Unable to load famous places.");
         }
       }), 200);
     return () => { active = false; clearTimeout(timer); };
-  }, [form.country, form.state, form.city]);
+  }, [form.country, form.state, form.city, reloadKey]);
 
   const availableStates = statesCountry === form.country ? states : [];
   const availableCities = citiesLocation.country === form.country && citiesLocation.state === form.state ? cities : [];
@@ -157,6 +165,14 @@ export default function DestinationPicker({ form, update }) {
     else selected.add(place);
     update({ famousPlaces: [...selected] });
   };
+  const retryOptions = () => {
+    setError("");
+    setCountriesLoading(true);
+    setStatesCountry("");
+    setCitiesLocation({ country: "", state: "" });
+    setPlacesLocation({ country: "", state: "", city: "" });
+    setReloadKey((key) => key + 1);
+  };
 
   return (
     <section className="sm:col-span-2" aria-labelledby="destination-picker-title">
@@ -168,7 +184,7 @@ export default function DestinationPicker({ form, update }) {
         <SearchableLocationField label="City" value={form.city} options={availableCities} listId="trip-cities" placeholder={form.state ? "Search cities" : "Choose a state first"} loading={loading.cities} disabled={!form.state} onChange={updateCity} />
       </div>
 
-      {loading.places && <p className="mt-4 text-sm text-gray-500" role="status">Loading famous places…</p>}
+      {loading.places && <div className="mt-4"><Loader label="Loading famous places…" /></div>}
       {!loading.places && form.city && placesMatchSelection && availablePlaces.length > 0 && (
         <fieldset className="mt-4">
           <legend className="text-sm font-semibold text-gray-700">Famous places in {form.city}</legend>
@@ -185,7 +201,7 @@ export default function DestinationPicker({ form, update }) {
       {!loading.places && form.city && placesMatchSelection && availablePlaces.length === 0 && (
         <p className="mt-4 rounded-xl bg-[#f8faf9] p-3 text-sm text-gray-500">No curated famous places are available for this city yet. You can still create the trip.</p>
       )}
-      {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
+      {error && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert"><span>{error}</span><button type="button" onClick={retryOptions} className="font-bold underline">Try again</button></div>}
     </section>
   );
 }

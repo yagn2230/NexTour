@@ -15,89 +15,18 @@ import {
 } from "react-icons/fi";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { tripService } from "../services/tripService";
 import { resolveProfileImageUrl } from "./Profile/profileAdapter";
 import Footer from "../components/Footer";
-
-const tripCategories = [
-  { label: "All adventures", value: "" },
-  { label: "Trekking", value: "Trekking" },
-  { label: "Wildlife", value: "Wildlife" },
-  { label: "Beach", value: "Beach" },
-];
-
-const popularSearches = [
-  "Amalfi Coast",
-  "Cherry Blossom Japan",
-  "Patagonia W-Trek",
-  "Iceland Aurora",
-  "Serengeti Migration",
-];
-
-const experiences = [
-  {
-    category: "Trekking",
-    name: "Find your wild",
-    detail: "Take the long way to somewhere unforgettable.",
-    image:
-      "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    category: "Beach",
-    name: "Follow the coastline",
-    detail: "Slow days, salt air, and a new favorite view.",
-    image:
-      "https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=900&q=85",
-  },
-  {
-    category: "Wildlife",
-    name: "Get closer to nature",
-    detail: "See the natural world with local guides.",
-    image:
-      "https://images.unsplash.com/photo-1516026672322-bc52d61a55d5?auto=format&fit=crop&w=900&q=85",
-  },
-];
-
-const communityPhotos = [
-  {
-    image:
-      "https://images.unsplash.com/photo-1530789253388-582c481c54b0?auto=format&fit=crop&w=800&q=85",
-    alt: "Traveler enjoying an ocean-side adventure",
-  },
-  {
-    image:
-      "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=800&q=85",
-    alt: "Friends exploring a turquoise mountain lake",
-  },
-  {
-    image:
-      "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=800&q=85",
-    alt: "Travelers taking in a wide-open landscape",
-  },
-  {
-    image:
-      "https://images.unsplash.com/photo-1527631746610-bca00a040d60?auto=format&fit=crop&w=800&q=85",
-    alt: "Friends sharing a trip together",
-  },
-  {
-    image:
-      "https://images.unsplash.com/photo-1510414842594-a61c69b5ae57?auto=format&fit=crop&w=800&q=85",
-    alt: "A quiet beach discovered along the way",
-  },
-  {
-    image:
-      "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=85",
-    alt: "A mountain trail winding into the distance",
-  },
-];
+import { useTrips } from "../hooks/useTrips";
+import { getPopularTripDestinations, getTripDestination } from "../utils/tripDiscovery";
+import DestinationSkeleton from "../components/common/DestinationSkeleton";
+import SkeletonCard from "../components/common/SkeletonCard";
+import TripSkeleton from "../components/common/TripSkeleton";
 
 const getTripImages = (trip) =>
   [trip.coverImage, ...(Array.isArray(trip.images) ? trip.images : [])]
     .map((image) => resolveProfileImageUrl(image))
     .filter(Boolean);
-
-const getTripDestination = (trip) =>
-  trip.country || trip.city || trip.destination || "";
 
 const getFullTripDestination = (trip) =>
   [trip.city, trip.state, trip.country || trip.destination]
@@ -117,29 +46,7 @@ export default function Home() {
   const [category, setCategory] = useState("");
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [featuredIndex, setFeaturedIndex] = useState(0);
-  const [trips, setTrips] = useState([]);
-  const [tripsLoading, setTripsLoading] = useState(true);
-  const [tripsError, setTripsError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    tripService
-      .getApprovedTrips()
-      .then((response) => {
-        if (active) setTrips(response.trips || []);
-      })
-      .catch((error) => {
-        if (active) {
-          setTripsError(error.message || "Unable to load featured trips.");
-        }
-      })
-      .finally(() => {
-        if (active) setTripsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { trips, loading: tripsLoading, error: tripsError, fetchApprovedTrips } = useTrips();
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -192,6 +99,60 @@ export default function Home() {
       (first, second) =>
         second.rating - first.rating || second.trips.length - first.trips.length,
     );
+  }, [trips]);
+
+  const tripCategories = useMemo(() => [
+    { label: "All adventures", value: "" },
+    ...[...new Set(trips.map((trip) => String(trip.category || "").trim()).filter(Boolean))]
+      .map((value) => ({ label: value, value })),
+  ], [trips]);
+
+  const popularSearches = useMemo(
+    () => getPopularTripDestinations(trips, 5),
+    [trips],
+  );
+
+  const experiences = useMemo(() => {
+    const categories = new Map();
+    trips.forEach((trip) => {
+      const category = String(trip.category || "").trim();
+      if (!category) return;
+
+      const current = categories.get(category) || {
+        category,
+        count: 0,
+        image: "",
+        title: "",
+      };
+      current.count += 1;
+      current.image ||= getTripImages(trip)[0] || "";
+      current.title ||= trip.title || "";
+      categories.set(category, current);
+    });
+
+    return [...categories.values()]
+      .map((experience) => ({
+        ...experience,
+        title: experience.title || experience.category,
+      }))
+      .sort((first, second) => second.count - first.count)
+      .slice(0, 3);
+  }, [trips]);
+
+  const communityPhotos = useMemo(() => {
+    const seen = new Set();
+    return trips.flatMap((trip) =>
+      getTripImages(trip)
+        .filter((image) => {
+          if (seen.has(image)) return false;
+          seen.add(image);
+          return true;
+        })
+        .map((image) => ({
+          image,
+          alt: trip.title ? `Photo from ${trip.title}` : "Photo from an approved trip",
+        })),
+    ).slice(0, 6);
   }, [trips]);
 
   const featured = featuredDestinations.length
@@ -258,8 +219,9 @@ export default function Home() {
           <div
             className="relative mx-auto flex min-h-[430px] max-w-[1440px] flex-col justify-center overflow-hidden rounded-[24px] bg-cover bg-center px-6 pb-24 pt-12 text-white shadow-[0_24px_55px_rgba(13,34,43,0.18)] sm:min-h-[470px] sm:px-10 sm:pb-28 sm:pt-16 lg:px-12"
             style={{
-              backgroundImage:
-                `linear-gradient(90deg, rgba(10, 25, 41, .88) 0%, rgba(10, 25, 41, .66) 47%, rgba(10, 25, 41, .12) 100%), linear-gradient(0deg, rgba(10, 25, 41, .24), transparent 60%), url('${heroImage || "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2200&q=90"}')`,
+              backgroundImage: heroImage
+                ? `linear-gradient(90deg, rgba(10, 25, 41, .88) 0%, rgba(10, 25, 41, .66) 47%, rgba(10, 25, 41, .12) 100%), linear-gradient(0deg, rgba(10, 25, 41, .24), transparent 60%), url('${heroImage}')`
+                : "linear-gradient(115deg, #10212b 0%, #006f68 100%)",
             }}
           >
             <div className="relative z-10 max-w-4xl">
@@ -311,6 +273,7 @@ export default function Home() {
                   {item.label}
                 </button>
               ))}
+              {tripsLoading && <DestinationSkeleton count={3} />}
             </div>
 
             <form
@@ -375,20 +338,22 @@ export default function Home() {
               <span className="mr-1 text-[10px] font-bold uppercase tracking-[0.08em] text-gray-500">
                 Popular searches
               </span>
-              {popularSearches.map((search) => (
-                <button
-                  key={search}
-                  type="button"
-                  onClick={() => {
-                    setDestination(search);
-                    exploreTrips(search);
-                  }}
-                  className="rounded-full bg-[#f0f2ff] px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-[#e1e6ff] hover:text-[#006f68]"
-                >
-                  <span className="mr-1.5 text-[#008c80]">•</span>
-                  {search}
-                </button>
-              ))}
+              {tripsLoading ? (
+                <DestinationSkeleton count={3} />
+              ) : popularSearches.map(({ destination: search }) => (
+                  <button
+                    key={search}
+                    type="button"
+                    onClick={() => {
+                      setDestination(search);
+                      exploreTrips(search);
+                    }}
+                    className="rounded-full bg-[#f0f2ff] px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-[#e1e6ff] hover:text-[#006f68]"
+                  >
+                    <span className="mr-1.5 text-[#008c80]">•</span>
+                    {search}
+                  </button>
+                ))}
             </div>
           </div>
         </section>
@@ -416,7 +381,9 @@ export default function Home() {
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {experiences.map((experience) => {
+            {tripsLoading ? (
+              Array.from({ length: 3 }, (_, index) => <SkeletonCard key={index} />)
+            ) : experiences.map((experience) => {
               return (
                 <button
                   key={experience.category}
@@ -429,22 +396,23 @@ export default function Home() {
                   className="group relative min-h-[250px] overflow-hidden rounded-2xl bg-slate-200 text-left shadow-[0_8px_24px_rgba(21,35,47,0.1)] transition hover:-translate-y-1 sm:min-h-[290px]"
                   aria-label={`Explore ${experience.category} trips`}
                 >
-                  <img
-                    src={experience.image}
-                    alt={`${experience.category} travel scenery`}
-                    loading="lazy"
-                    className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
+                  {experience.image ? (
+                    <img
+                      src={experience.image}
+                      alt={`${experience.category} trip`}
+                      loading="lazy"
+                      className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <span className="absolute inset-0 bg-gradient-to-br from-[#10212b] to-[#006f68]" aria-hidden="true" />
+                  )}
                   <span className="absolute inset-0 bg-gradient-to-t from-[#10212b]/85 via-[#10212b]/20 to-transparent" />
                   <span className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-6">
                     <span className="mb-2 inline-flex rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] backdrop-blur-sm">
                       {experience.category}
                     </span>
                     <span className="block text-xl font-bold tracking-tight sm:text-2xl">
-                      {experience.name}
-                    </span>
-                    <span className="mt-1 block text-sm text-white/80">
-                      {experience.detail}
+                      {experience.title}
                     </span>
                   </span>
                 </button>
@@ -455,7 +423,11 @@ export default function Home() {
 
         <section className="bg-white py-16 sm:py-20 lg:py-24">
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 sm:px-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
-            {featured ? (
+            {tripsLoading ? (
+              <div className="lg:col-span-2">
+                <DestinationSkeleton variant="feature" />
+              </div>
+            ) : featured ? (
               <>
                 <div className="grid h-[430px] grid-cols-3 grid-rows-3 gap-2.5 sm:h-[540px] sm:gap-3">
                   {Array.from({ length: 6 }, (_, index) => {
@@ -540,15 +512,12 @@ export default function Home() {
                 </div>
               </>
             ) : (
-              <p
-                className="rounded-2xl bg-slate-50 p-8 text-sm text-slate-600 lg:col-span-2"
-                role={tripsError ? "alert" : "status"}
-              >
-                {tripsError ||
-                  (tripsLoading
-                    ? "Loading featured destinations from approved trips…"
-                    : "Featured destinations will appear when approved trips are available.")}
-              </p>
+              <div className="rounded-2xl bg-slate-50 p-8 text-sm text-slate-600 lg:col-span-2">
+                <p role={tripsError ? "alert" : "status"}>
+                  {tripsError || "Featured destinations will appear when approved trips are available."}
+                </p>
+                {tripsError && <button type="button" onClick={fetchApprovedTrips} className="mt-4 font-bold text-[#00796B] underline">Try again</button>}
+              </div>
             )}
           </div>
         </section>
@@ -589,7 +558,9 @@ export default function Home() {
             role="region"
             aria-label="Featured trip leaders"
           >
-            {tripLeaders.map((leader) => (
+            {tripsLoading ? (
+              <TripSkeleton count={4} variant="carousel" />
+            ) : tripLeaders.map((leader) => (
               <article
                 key={leader.id}
                 className="snap-start overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_8px_28px_rgba(21,35,47,0.08)]"
@@ -643,15 +614,13 @@ export default function Home() {
                 </div>
               </article>
             ))}
-            {tripLeaders.length === 0 && (
+            {!tripsLoading && tripLeaders.length === 0 && (
               <p
                 className="col-span-full rounded-2xl bg-white p-8 text-sm text-slate-600"
                 role={tripsError ? "alert" : "status"}
               >
-                {tripsError ||
-                  (tripsLoading
-                    ? "Loading trip leaders from approved trips…"
-                    : "Trip leaders will appear here when they have approved public trips.")}
+                {tripsError || "Trip leaders will appear here when they have approved public trips."}
+                {tripsError && <button type="button" onClick={fetchApprovedTrips} className="ml-2 font-bold text-[#00796B] underline">Try again</button>}
               </p>
             )}
           </div>
@@ -705,7 +674,9 @@ export default function Home() {
                 </Link>
               </div>
             </div>
-            {communityPhotos.length ? (
+            {tripsLoading ? (
+              <DestinationSkeleton variant="gallery" />
+            ) : communityPhotos.length ? (
               <div className="grid h-[440px] grid-cols-3 grid-rows-3 gap-2.5 sm:h-[560px] sm:gap-3">
                 {communityPhotos.slice(0, 6).map((photo, index) => (
                   <img
@@ -734,10 +705,8 @@ export default function Home() {
                 className="grid min-h-[300px] place-items-center rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-600 lg:min-h-[440px]"
                 role={tripsError ? "alert" : "status"}
               >
-                {tripsError ||
-                  (tripsLoading
-                    ? "Loading real moments from NexTour travelers…"
-                    : "Traveler photos will appear here as trip members add profile pictures.")}
+                {tripsError || "Trip photos will appear here when approved trips include images."}
+                {tripsError && <button type="button" onClick={fetchApprovedTrips} className="mt-3 font-bold text-[#00796B] underline">Try again</button>}
               </div>
             )}
           </div>

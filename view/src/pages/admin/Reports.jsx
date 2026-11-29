@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FiAlertTriangle, FiRefreshCw, FiSearch, FiShield } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import { adminService } from "../../services/adminService";
+import DashboardSkeleton from "../../components/common/DashboardSkeleton";
 
 const PAGE_SIZE = 8;
 
@@ -120,7 +121,7 @@ export default function Reports() {
       </div>
 
       {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={loadReports} className="font-bold underline">Try again</button></div>}
-      {loading ? <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center text-sm font-semibold text-gray-500" role="status">Loading reports…</div> : (
+      {loading ? <DashboardSkeleton cards={0} rows={6} showHeader={false} /> : (
         <div className="space-y-4">
           {visible.length ? visible.map((report) => (
             <article key={report._id} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">

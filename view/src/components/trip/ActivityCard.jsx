@@ -1,11 +1,10 @@
 import { FiTrash2 } from "react-icons/fi";
-import { DEFAULT_TRIP_CATEGORIES } from "../../constants/tripCategories";
 const inputClass = "mt-1.5 h-[42px] w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-all duration-200 focus:border-[#00796B] focus:ring-4 focus:ring-[#00796B]/10";
 
-export default function ActivityCard({ activity, onChange, onRemove, categories = DEFAULT_TRIP_CATEGORIES }) {
+export default function ActivityCard({ activity, onChange, onRemove, categories = [] }) {
   const availableCategories = categories.includes(activity.category)
     ? categories
-    : [activity.category, ...categories];
+    : [...(activity.category ? [activity.category] : []), ...categories];
   return (
     <div className="rounded-2xl border border-gray-100 bg-[#f8faf9] p-4">
       <div className="flex items-center gap-3">
@@ -21,7 +20,8 @@ export default function ActivityCard({ activity, onChange, onRemove, categories 
         </label>
         <label className="text-xs font-semibold text-gray-600">
           Category
-          <select value={activity.category} onChange={(event) => onChange("category", event.target.value)} className={inputClass}>
+          <select value={activity.category || ""} onChange={(event) => onChange("category", event.target.value)} className={inputClass}>
+            {!activity.category && <option value="" disabled>Select a category</option>}
             {availableCategories.map((category) => <option key={category}>{category}</option>)}
           </select>
         </label>

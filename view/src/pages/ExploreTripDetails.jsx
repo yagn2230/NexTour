@@ -15,6 +15,7 @@ import Navbar from "../components/Navbar";
 import ReportModal from "../components/ReportModal";
 import TripItinerary from "../components/admin/trips/TripItinerary";
 import RelatedTrips from "../components/trip/RelatedTrips";
+import TripSkeleton from "../components/common/TripSkeleton";
 import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
 import { tripService } from "../services/tripService";
@@ -44,6 +45,7 @@ export default function ExploreTripDetails() {
   const { user, isAuthenticated } = useAuth();
   const currentUserId = getUserId(user);
   const [tripPage, setTripPage] = useState({ tripId: null, trip: null, loading: true, error: "" });
+  const [reloadKey, setReloadKey] = useState(0);
   const [activeImage, setActiveImage] = useState("");
   const [requestState, setRequestState] = useState({ tripId: null, userId: null, status: "idle" });
   const [requestError, setRequestError] = useState("");
@@ -96,7 +98,7 @@ export default function ExploreTripDetails() {
         }
       });
     return () => { active = false; };
-  }, [tripId]);
+  }, [tripId, reloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -181,7 +183,7 @@ export default function ExploreTripDetails() {
   };
 
   if (loading) {
-    return <div className="min-h-screen bg-[#f8faf9]"><Navbar /><main className="mx-auto max-w-7xl px-5 py-16 text-center text-sm font-semibold text-gray-500" role="status">Loading trip details…</main></div>;
+    return <div className="min-h-screen bg-[#f8faf9]"><Navbar /><main className="mx-auto max-w-7xl px-5 py-10 sm:px-8"><TripSkeleton variant="detail" /></main></div>;
   }
 
   if (error || !trip) {
@@ -190,6 +192,7 @@ export default function ExploreTripDetails() {
         <Navbar />
         <main className="mx-auto max-w-3xl px-5 py-16 text-center sm:px-8">
           <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">{error || "Trip not found."}</p>
+          {error && <button type="button" onClick={() => { setTripPage({ tripId: null, trip: null, loading: true, error: "" }); setReloadKey((key) => key + 1); }} className="mt-4 font-bold text-[#00796B] underline">Try again</button>}
           <Link to="/explore" className="mt-6 inline-flex items-center gap-2 font-bold text-[#00796B] hover:underline"><FiArrowLeft />Back to Explore</Link>
         </main>
       </div>

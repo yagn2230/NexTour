@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { useAuth } from "../../hooks/useAuth";
 import { profileService } from "../../services/profileService";
+import ProfileSkeleton from "../../components/common/ProfileSkeleton";
 
 export default function AdminProfile() {
   const { updateUser } = useAuth();
@@ -10,7 +11,9 @@ export default function AdminProfile() {
   const [saving, setSaving] = useState(false);
   const [password, setPassword] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [changingPassword, setChangingPassword] = useState(false);
-  const [error, setError] = useState("");
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -25,18 +28,18 @@ export default function AdminProfile() {
         });
       })
       .catch((loadError) => {
-        if (active) setError(loadError.message || "Unable to load your profile.");
+        if (active) setProfileLoadError(loadError.message || "Unable to load your profile.");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [reloadKey]);
 
   const saveProfile = async (event) => {
     event.preventDefault();
     setSaving(true);
-    setError("");
+    setActionError("");
     try {
       const response = await profileService.updateProfile({
         fullName: profile.fullName.trim(),
@@ -46,7 +49,7 @@ export default function AdminProfile() {
       if (response.data) updateUser(response.data);
       toast.success("Profile updated.");
     } catch (saveError) {
-      setError(saveError.message || "Unable to update your profile.");
+      setActionError(saveError.message || "Unable to update your profile.");
     } finally {
       setSaving(false);
     }
@@ -55,28 +58,28 @@ export default function AdminProfile() {
   const savePassword = async (event) => {
     event.preventDefault();
     if (password.newPassword !== password.confirmPassword) {
-      setError("New password and confirmation do not match.");
+      setActionError("New password and confirmation do not match.");
       return;
     }
     if (password.newPassword.length < 8) {
-      setError("New password must contain at least 8 characters.");
+      setActionError("New password must contain at least 8 characters.");
       return;
     }
     setChangingPassword(true);
-    setError("");
+    setActionError("");
     try {
       await profileService.changePassword(password.currentPassword, password.newPassword);
       setPassword({ currentPassword: "", newPassword: "", confirmPassword: "" });
       toast.success("Password changed successfully.");
     } catch (changeError) {
-      setError(changeError.message || "Unable to change your password.");
+      setActionError(changeError.message || "Unable to change your password.");
     } finally {
       setChangingPassword(false);
     }
   };
 
   const inputClass = "mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-[#00796B] focus:ring-4 focus:ring-[#00796B]/10";
-  if (loading) return <div className="rounded-2xl border border-gray-200 bg-white py-20 text-center text-sm font-semibold text-gray-500" role="status">Loading administrator profile…</div>;
+  if (loading) return <ProfileSkeleton />;
 
   return (
     <section className="mx-auto max-w-5xl space-y-6">
@@ -85,7 +88,8 @@ export default function AdminProfile() {
         <h1 className="mt-3 text-4xl font-black tracking-[-1px] text-gray-900">Admin profile</h1>
         <p className="mt-2 text-sm leading-7 text-gray-500">Update your administrator details and password.</p>
       </header>
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {profileLoadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{profileLoadError}</span><button type="button" onClick={() => { setLoading(true); setProfileLoadError(""); setReloadKey((key) => key + 1); }} className="font-bold underline">Try again</button></div>}
+      {actionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{actionError}</p>}
 
       <form onSubmit={saveProfile} className="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
         <div><h2 className="text-lg font-black text-gray-900">Profile details</h2><p className="mt-1 text-sm text-gray-500">Your contact information used by NexTour.</p></div>
