@@ -1,6 +1,7 @@
 import { FiCalendar, FiMapPin, FiUsers } from "react-icons/fi";
-import { formatCurrency } from "../../utils/formatters";
+import { calculateTripCostPerPerson, formatCurrency } from "../../utils/formatters";
 import { StepHeading } from "./StepBasicInfo";
+import SafeImage from "../common/SafeImage";
 
 const formatTripDate = (date) => date
   ? new Intl.DateTimeFormat("en-US", {
@@ -20,12 +21,13 @@ function ReviewItem({ label, value }) {
   );
 }
 
-export default function StepReview({ form }) {
+export default function StepReview({ form, isEditing = false }) {
+  const costPerPerson = calculateTripCostPerPerson(form);
   return (
     <section aria-labelledby="review-title">
-      <StepHeading title="Review your trip" description="Check the details before submitting your trip for approval." />
+      <StepHeading title="Review your trip" description={isEditing ? "Check your changes before saving." : "Check the details before submitting your trip for approval."} />
       <article className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
-        {form.coverImage.url && <img src={form.coverImage.url} alt={form.coverImage.alt || ""} className="h-48 w-full object-cover" />}
+        {form.coverImage.url && <SafeImage src={form.coverImage.url} alt={form.coverImage.alt || ""} className="h-48 w-full object-cover" />}
         <div className="space-y-5 p-5 sm:p-6">
           <div>
             <span className="inline-flex rounded-full bg-[#006f68]/10 px-3 py-1.5 text-xs font-bold text-[#00796B]">{form.category}</span>
@@ -37,7 +39,7 @@ export default function StepReview({ form }) {
             <ReviewItem label="Start date" value={formatTripDate(form.startDate)} />
             <ReviewItem label="End date" value={formatTripDate(form.endDate)} />
             <ReviewItem label="Total budget" value={formatCurrency(Number(form.totalBudget))} />
-            <ReviewItem label="Price per person" value={formatCurrency(Number(form.pricePerPerson))} />
+            <ReviewItem label="Cost per person" value={costPerPerson === null ? "Not set" : formatCurrency(costPerPerson)} />
             <ReviewItem label="Maximum travelers" value={<span className="inline-flex items-center gap-1.5"><FiUsers />{form.maxMembers}</span>} />
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -68,7 +70,7 @@ export default function StepReview({ form }) {
           </div>
         </div>
       </article>
-      <p className="mt-4 text-sm leading-7 text-gray-500">Your trip will be submitted to the NexTour team for approval before it appears to other travelers.</p>
+      {!isEditing && <p className="mt-4 text-sm leading-7 text-gray-500">Your trip will be submitted to the NexTour team for approval before it appears to other travelers.</p>}
     </section>
   );
 }

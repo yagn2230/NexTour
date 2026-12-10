@@ -183,7 +183,6 @@ const updateTrip = asyncHandler(async (req, res) => {
     "description",
     "destination",
     "category",
-    "coverImage",
     "startDate",
     "endDate",
     "totalBudget",
@@ -197,6 +196,37 @@ const updateTrip = asyncHandler(async (req, res) => {
 
   for (const field of editableFields) {
     if (req.body[field] !== undefined) trip[field] = req.body[field];
+  }
+
+  if (req.body.coverImage !== undefined) {
+    const coverImage = typeof req.body.coverImage === "string"
+      ? { url: req.body.coverImage }
+      : req.body.coverImage;
+    if (!coverImage || typeof coverImage !== "object" || Array.isArray(coverImage)) {
+      return res.status(400).json({
+        success: false,
+        message: "Cover image must include a valid URL.",
+      });
+    }
+
+    if (typeof coverImage.url !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Cover image must include a valid URL.",
+      });
+    }
+
+    const coverImageUrl = coverImage.url.trim();
+    if (coverImageUrl) {
+      trip.coverImage = { ...coverImage, url: coverImageUrl };
+    }
+  }
+
+  if (typeof trip.coverImage?.url !== "string" || !trip.coverImage.url.trim()) {
+    return res.status(400).json({
+      success: false,
+      message: "A cover image URL is required before this trip can be saved.",
+    });
   }
 
   const updatedTrip = await trip.save();

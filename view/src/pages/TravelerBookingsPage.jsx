@@ -26,25 +26,6 @@ const dateLabel = (value) => value
   ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
   : "Date not set";
 
-let razorpayScriptPromise;
-const loadRazorpayCheckout = () => {
-  if (window.Razorpay) return Promise.resolve();
-  if (!razorpayScriptPromise) {
-    razorpayScriptPromise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => {
-        razorpayScriptPromise = null;
-        reject(new Error("Unable to load Razorpay checkout. Check your connection and try again."));
-      };
-      document.body.appendChild(script);
-    });
-  }
-  return razorpayScriptPromise;
-};
-
 export default function TravelerBookingsPage({ embedded = false }) {
   const [bookings, setBookings] = useState([]);
   const [conversations, setConversations] = useState([]);
@@ -53,11 +34,7 @@ export default function TravelerBookingsPage({ embedded = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [paymentNotice, setPaymentNotice] = useState("");
-  const [selectedBooking, setSelectedBooking] = useState(null);
   const [reportTarget, setReportTarget] = useState(null);
-  const [processingPayment, setProcessingPayment] = useState(false);
-  const [processingCash, setProcessingCash] = useState(false);
-  const [processingRazorpayId, setProcessingRazorpayId] = useState("");
   const [processingTrustId, setProcessingTrustId] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -96,86 +73,6 @@ export default function TravelerBookingsPage({ embedded = false }) {
       });
     return () => { active = false; };
   }, [refreshKey]);
-
-  const completeDemoPayment = async () => {
-    if (!selectedBooking || processingPayment) return;
-    setProcessingPayment(true);
-    setError("");
-    setPaymentNotice("");
-    try {
-      await paymentService.completeDemoPayment(selectedBooking._id);
-      setSelectedBooking(null);
-      setPaymentNotice("Demo payment completed. No real money was charged or transferred.");
-      setRefreshKey((key) => key + 1);
-    } catch (paymentError) {
-      setError(paymentError.message || "Unable to complete the demo payment.");
-    } finally {
-      setProcessingPayment(false);
-    }
-  };
-
-  const chooseCashPayment = async (booking) => {
-    setProcessingCash(true);
-    setError("");
-    setPaymentNotice("");
-    try {
-      await paymentService.chooseCash(booking._id);
-      setPaymentNotice("Cash selected. Pay the organizer directly; they must confirm receipt.");
-      setRefreshKey((key) => key + 1);
-    } catch (paymentError) {
-      setError(paymentError.message || "Unable to select cash payment.");
-    } finally {
-      setProcessingCash(false);
-    }
-  };
-
-  const payWithRazorpay = async (booking) => {
-    if (processingRazorpayId) return;
-    setProcessingRazorpayId(booking._id);
-    setError("");
-    setPaymentNotice("");
-    try {
-      await loadRazorpayCheckout();
-      const orderResponse = await paymentService.createRazorpayOrder(booking._id);
-      const order = orderResponse.data;
-      const checkout = new window.Razorpay({
-        key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
-        name: "NexTour",
-        description: booking.trip?.title || "Trip booking",
-        order_id: order.orderId,
-        prefill: {
-          name: booking.traveler?.fullName || "",
-          email: booking.traveler?.email || "",
-          contact: booking.traveler?.phone || "",
-        },
-        theme: { color: "#00796B" },
-        handler: async (payment) => {
-          try {
-            const result = await paymentService.verifyRazorpayPayment(booking._id, payment);
-            setPaymentNotice(result.message || "Razorpay payment confirmed.");
-            setRefreshKey((key) => key + 1);
-          } catch (verificationError) {
-            setError(verificationError.message || "Payment was submitted but could not be verified yet. Refresh your bookings or contact support.");
-          } finally {
-            setProcessingRazorpayId("");
-          }
-        },
-        modal: {
-          ondismiss: () => setProcessingRazorpayId(""),
-        },
-      });
-      checkout.on("payment.failed", (payment) => {
-        setError(payment.error?.description || "Razorpay could not complete the payment. You can try again or choose cash.");
-        setProcessingRazorpayId("");
-      });
-      checkout.open();
-    } catch (paymentError) {
-      setError(paymentError.message || "Unable to start Razorpay checkout.");
-      setProcessingRazorpayId("");
-    }
-  };
 
   const cancelBooking = async (booking, reason) => {
     if (!window.confirm(`Cancel your booking for ${booking.trip?.title || "this trip"}? Any online payment will be refunded; cash refunds are confirmed by the organizer.`)) return;
@@ -225,11 +122,6 @@ export default function TravelerBookingsPage({ embedded = false }) {
 
         {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error}</span>{!bookings.length && !loading && <button type="button" onClick={retryBookings} className="font-bold underline">Try again</button>}</div>}
         {paymentNotice && <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">{paymentNotice}</p>}
-        {import.meta.env.DEV && (
-          <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-900">
-            Demo checkout is for development only. It simulates payment; no real money is charged or transferred.
-          </p>
-        )}
         {loading ? (
           <DashboardSkeleton cards={0} rows={3} showHeader={false} />
         ) : bookings.length ? (
@@ -254,42 +146,9 @@ export default function TravelerBookingsPage({ embedded = false }) {
                     <span className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800">Booking: {booking.bookingStatus}</span>
                     <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${statusClass[booking.paymentStatus] || "bg-slate-100 text-slate-700"}`}>Payment: {booking.paymentStatus}</span>
                     {booking.attendanceStatus && booking.attendanceStatus !== "Unmarked" && <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${booking.attendanceStatus === "No-Show" ? "bg-red-100 text-red-800" : booking.attendanceStatus === "Excused" ? "bg-sky-100 text-sky-800" : "bg-emerald-100 text-emerald-800"}`}>Attendance: {booking.attendanceStatus}</span>}
-                    {["Demo", "Razorpay", "Cash"].includes(booking.paymentMethod) && ["Pending", "Cash Payment Pending"].includes(booking.paymentStatus) && booking.bookingStatus === "Accepted" && (
+                    {booking.paymentMethod === "Cash" && ["Pending", "Cash Payment Pending"].includes(booking.paymentStatus) && booking.bookingStatus === "Accepted" && (
                       <>
-                        {booking.paymentMethod === "Cash" ? (
-                          <p className="basis-full text-sm text-amber-900">Pay the organizer directly in cash. They must confirm receipt before your booking is confirmed.</p>
-                        ) : booking.paymentMethod === "Razorpay" ? (
-                          <p className="basis-full text-sm text-amber-900">Complete the secure Razorpay checkout to confirm your booking.</p>
-                        ) : error ? null : (
-                          <p className="basis-full text-sm text-amber-900">Your place is reserved. Choose Razorpay online checkout or pay the organizer in cash.</p>
-                        )}
-                        {booking.paymentMethod !== "Cash" && (
-                          <button
-                            type="button"
-                            disabled={processingCash}
-                            onClick={() => chooseCashPayment(booking)}
-                            className="rounded-xl border border-teal-800 px-4 py-2.5 text-sm font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
-                          >
-                            {processingCash ? "Updating…" : "Pay in cash"}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={Boolean(processingRazorpayId)}
-                          onClick={() => payWithRazorpay(booking)}
-                          className="rounded-xl bg-[#00796B] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#005c56] disabled:cursor-wait disabled:opacity-50"
-                        >
-                          {processingRazorpayId === booking._id ? "Starting checkout…" : "Pay online (Razorpay)"}
-                        </button>
-                        {import.meta.env.DEV && booking.paymentMethod === "Demo" && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedBooking(booking)}
-                            className="rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-900"
-                          >
-                            Pay now (demo)
-                          </button>
-                        )}
+                        <p className="basis-full text-sm text-amber-900">Pay the organizer directly in cash. They must confirm receipt before your booking is confirmed.</p>
                       </>
                     )}
                     {booking.paymentStatus === "Not Required" && <p className="basis-full text-sm text-emerald-800">This trip is free. Your booking is confirmed; no payment is required.</p>}
@@ -342,43 +201,6 @@ export default function TravelerBookingsPage({ embedded = false }) {
           </section>
         )}
       </ContentElement>
-      {selectedBooking && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" role="presentation">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="demo-payment-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal-700">Development checkout</p>
-            <h2 id="demo-payment-title" className="mt-2 text-xl font-black text-slate-900">Simulate payment</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              This demo marks the booking as paid for testing only. No real money is charged, transferred, or sent to the organizer.
-            </p>
-            <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-800">
-              {selectedBooking.trip?.title || "Trip"} · {formatCurrency(Number(selectedBooking.amount || 0))}
-            </p>
-            <div className="mt-5 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={processingPayment}
-                onClick={() => setSelectedBooking(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                disabled={processingPayment}
-                onClick={completeDemoPayment}
-                className="rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-900 disabled:opacity-50"
-              >
-                {processingPayment ? "Completing…" : "Simulate successful payment"}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
       {reportTarget && (
         <ReportModal
           targetType={reportTarget.type}

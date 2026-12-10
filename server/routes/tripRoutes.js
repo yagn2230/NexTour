@@ -5,6 +5,7 @@ const router = express.Router();
 
 const {
   createTrip,
+  uploadTripImage,
   getMyTrips,
   getTripById,
   updateTrip,
@@ -28,6 +29,7 @@ const {
 const authMiddleware = require("../middleware/authMiddleware");
 const organizerMiddleware = require("../middleware/organizerMiddleware");
 const organizerAccessMiddleware = require("../middleware/organizerAccessMiddleware");
+const { tripImageUpload, validateUploadedContent } = require("../middleware/uploadMiddleware");
 const { validateTripInput } = require("../middleware/validationMiddleware");
 const {
   createTripRequest,
@@ -46,6 +48,7 @@ router.get("/public/:id", getPublicTripById);
 router.use(authMiddleware);
 
 // Trip routes
+router.post("/images", organizerMiddleware, tripImageUpload, validateUploadedContent, uploadTripImage);
 router.post("/create", organizerMiddleware, validateTripInput, createTrip);
 router.get("/my", getMyTrips);
 router.get("/requests/mine", getMyTripRequests);

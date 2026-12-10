@@ -1,4 +1,4 @@
-import { api } from '../utils/api';
+import { api, apiFetch, API_BASE_URL } from '../utils/api';
 
 export const tripService = {
   /**
@@ -17,19 +17,13 @@ export const tripService = {
   },
 
   /**
-   * Get user joined trips
-   */
-  getJoinedTrips: async () => {
-    const response = await api.get('/trips/my');
-    return { ...response, trips: response.joinedTrips || [] };
-  },
-
-  /**
    * Get trip by ID
    */
   getTripById: async (id) => {
     return await api.get(`/trips/public/${id}`);
   },
+
+  getEditableTripById: async (id) => api.get(`/trips/${id}`),
 
   getRelatedTrips: async (id) => api.get(`/trips/related/${id}`),
 
@@ -49,6 +43,17 @@ export const tripService = {
    */
   createTrip: async (tripData) => {
     return await api.post('/trips/create', tripData);
+  },
+
+  uploadTripImage: async (file) => {
+    const formData = new FormData();
+    formData.append("image", file);
+    const result = await apiFetch("/trips/images", { method: "POST", body: formData });
+    const url = result.data?.url;
+    if (typeof url !== "string" || !url) {
+      throw new Error("The server did not return the uploaded image URL.");
+    }
+    return { ...result, data: { ...result.data, url: new URL(url, `${API_BASE_URL}/`).toString() } };
   },
 
   /**

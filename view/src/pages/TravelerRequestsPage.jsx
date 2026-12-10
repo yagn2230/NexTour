@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar";
 import { tripService } from "../services/tripService";
 import { API_BASE_URL } from "../utils/api";
 import DashboardSkeleton from "../components/common/DashboardSkeleton";
+import SafeImage from "../components/common/SafeImage";
 
 const requestStyle = {
   Pending: "bg-amber-100 text-amber-900",
@@ -93,7 +94,7 @@ export default function TravelerRequestsPage() {
               return (
               <article key={request.id} className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[140px_minmax(0,1fr)] sm:p-5">
                 {imageUrl(trip.coverImage)
-                  ? <img src={imageUrl(trip.coverImage)} alt="" className="h-36 w-full rounded-xl object-cover sm:h-full" />
+                  ? <SafeImage src={imageUrl(trip.coverImage)} alt="" className="h-36 w-full rounded-xl object-cover sm:h-full" />
                   : <div aria-hidden="true" className="grid h-36 place-items-center rounded-xl bg-teal-50 text-3xl font-black text-teal-800 sm:h-full">{trip.title?.slice(0, 1) || "T"}</div>}
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-start justify-between gap-3">

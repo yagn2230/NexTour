@@ -26,7 +26,10 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.9.4",
     "multer": "^2.4.0",
-    "nodemon": "^3.1.14",
-    "razorpay": "^2.9.8"
+    "nodemailer": "^10.6.6",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }

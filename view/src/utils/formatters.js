@@ -10,6 +10,44 @@ export const formatCurrency = (amount) => {
   }).format(amount);
 };
 
+export const calculateTripCostPerPerson = (trip) => {
+  const budgetValue = trip?.totalBudget ?? trip?.budget ?? trip?.price;
+  const maxMembersValue = trip?.maxMembers ?? trip?.totalSeats ?? trip?.maxParticipants ?? trip?.seats;
+  const maxMembers = Number(maxMembersValue);
+
+  if (maxMembersValue === undefined || maxMembersValue === null || maxMembersValue === ""
+    || !Number.isFinite(maxMembers) || maxMembers < 1) {
+    return null;
+  }
+  if (budgetValue === undefined || budgetValue === null || budgetValue === "") {
+    return null;
+  }
+
+  const budget = Number(budgetValue);
+  if (!Number.isFinite(budget) || budget < 0) return null;
+  if (budget === 0) return 0;
+  return budget / maxMembers;
+};
+
+export const formatTripCostPerPerson = (trip) => {
+  const maxMembersValue = trip?.maxMembers ?? trip?.totalSeats ?? trip?.maxParticipants ?? trip?.seats;
+  const budgetValue = trip?.totalBudget ?? trip?.budget ?? trip?.price;
+  const maxMembers = Number(maxMembersValue);
+
+  if (maxMembersValue === undefined || maxMembersValue === null || maxMembersValue === ""
+    || !Number.isFinite(maxMembers) || maxMembers < 1) {
+    return "Not Available";
+  }
+  if (budgetValue === undefined || budgetValue === null || budgetValue === "") {
+    return "Not Available";
+  }
+
+  const cost = calculateTripCostPerPerson(trip);
+  if (cost === null) return "Not Available";
+  if (cost === 0) return "Free";
+  return `${formatCurrency(cost)} / Person`;
+};
+
 /**
  * Format ISO date string into a readable date.
  */

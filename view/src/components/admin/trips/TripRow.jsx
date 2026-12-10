@@ -1,6 +1,7 @@
 import { formatCurrency, formatDate } from "../../../utils/formatters";
 import { getTripImage, getTripLocation, getTripOrganizer, getTripStatus, getTripValue } from "../../../utils/adminTrips";
 import TripActions from "./TripActions";
+import SafeImage from "../../common/SafeImage";
 
 export default function TripRow({ trip, onView, onEdit, onApprove, onReject, onDelete, onRestore, onToggleFeatured, busy }) {
   const status = getTripStatus(trip);
@@ -11,7 +12,7 @@ export default function TripRow({ trip, onView, onEdit, onApprove, onReject, onD
     <tr className="border-t border-gray-100 align-top">
       <td className="px-5 py-4">
         <div className="flex min-w-64 items-center gap-3">
-          {image ? <img src={image} alt="" className="h-12 w-14 shrink-0 rounded-xl object-cover" /> : <div className="h-12 w-14 shrink-0 rounded-xl bg-[#f1f8f7]" />}
+          <SafeImage src={image} alt="" className="h-12 w-14 shrink-0 rounded-xl object-cover" />
           <div className="min-w-0"><button type="button" onClick={onView} className="block max-w-64 truncate text-left font-semibold text-gray-900 hover:text-[#00796B]">{getTripValue(trip, ["title", "name"], "Untitled trip")}</button><p className="mt-1 truncate text-xs text-gray-500">{getTripLocation(trip)}{trip.isFeatured ? " · Featured" : ""}</p></div>
         </div>
       </td>

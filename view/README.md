@@ -20,7 +20,7 @@ Keep route-level screens in `pages` and reusable UI in `components`. Add new API
 - `/organizer/requests` manages join requests, capacity, and per-person pricing.
 - `/my-requests` tracks the traveler's join-request history and allows pending requests to be cancelled.
 - `/organizer/payments` redirects to the centralized dashboard's Booking & Payments section. It tracks booking status, demo and cash payment totals, and transaction history; organizers can confirm cash received or cancel pending bookings.
-- The TripMate profile's **My Bookings** sidebar section shows accepted bookings, payment choices, active trip chat links, and review forms after confirmed trips are completed. It renders inside `/profile` without navigating away; `/bookings` remains available as a direct-entry route. Demo checkout does not charge or transfer real money and is disabled in production.
+- The TripMate profile's **My Bookings** sidebar section shows accepted bookings, cash payment status, active trip chat links, and review forms after confirmed trips are completed. It renders inside `/profile` without navigating away; `/bookings` remains available as a direct-entry route.
 - My Bookings also supports pre-trip cancellation with a recorded reason, payment refunds, and evidence-backed appeals for organizer-recorded no-shows. Organizers record attendance in their dashboard; three no-shows trigger a 30-day restriction, while an administrator-approved appeal can excuse the record.
 - The organizer dashboard exposes date-gated controls to mark approved trips ongoing and completed; organizer payment records show review forms for confirmed completed trips.
 - `/chats` and `/chats/:conversationId` provide private organizer–traveler conversations after request acceptance.

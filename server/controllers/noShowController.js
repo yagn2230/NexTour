@@ -11,8 +11,6 @@ const {
   removeUploadedFile,
 } = require("../middleware/uploadMiddleware");
 const withTransaction = require("../services/withTransaction");
-const razorpayService = require("../services/razorpay");
-const { refundCancelledRazorpayPayment } = require("./bookingPaymentController");
 
 const NO_SHOW_RESTRICTION_THRESHOLD = 3;
 const NO_SHOW_RESTRICTION_DAYS = 30;
@@ -135,28 +133,6 @@ const cancelTripMateBooking = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: "Cancellation reason must contain 3 to 500 characters." });
   }
 
-  const existing = await BookingPayment.findOne({ _id: bookingId, traveler: req.authUser.id });
-  if (
-    existing?.bookingStatus === "Cancelled"
-    && existing.cancellationBy === "Traveler"
-    && existing.paymentMethod === "Razorpay"
-    && ["Paid", "Refund Pending"].includes(existing.paymentStatus)
-    && existing.razorpayPaymentId
-  ) {
-    if (!razorpayService.isRazorpayConfigured()) {
-      return res.status(503).json({ success: false, message: "Your booking is cancelled, but the Razorpay refund cannot be retried until payment credentials are configured." });
-    }
-    try {
-      await refundCancelledRazorpayPayment(razorpayService.getRazorpayClient(), existing._id, {
-        id: existing.razorpayPaymentId,
-        order_id: existing.razorpayOrderId,
-      });
-    } catch {
-      return res.status(502).json({ success: false, message: "Your booking remains cancelled, but the Razorpay refund could not be completed. Please retry or contact support." });
-    }
-    return res.json({ success: true, message: "Your cancelled booking's Razorpay refund was processed." });
-  }
-
   const now = new Date();
   const result = await withTransaction(async (session) => {
     const booking = await BookingPayment.findOne({
@@ -169,10 +145,6 @@ const cancelTripMateBooking = asyncHandler(async (req, res) => {
     const trip = await Trip.findById(booking.trip).session(session);
     if (!trip) return { status: "trip-not-found" };
     if (new Date(trip.startDate) <= now) return { status: "trip-started" };
-    const needsRazorpayRefund = booking.paymentMethod === "Razorpay"
-      && booking.paymentStatus === "Paid"
-      && Boolean(booking.razorpayPaymentId);
-
     booking.bookingStatus = "Cancelled";
     booking.cancelledAt = now;
     booking.cancellationReason = reason;
@@ -187,15 +159,6 @@ const cancelTripMateBooking = asyncHandler(async (req, res) => {
         createdAt: now,
         note: "Traveler cancelled before trip start; organizer must return confirmed cash payment.",
       });
-    } else if (booking.paymentMethod === "Razorpay" && booking.paymentStatus === "Paid") {
-      booking.paymentStatus = "Refund Pending";
-      booking.transactionHistory.push({
-        status: "Refund Pending",
-        amount: booking.amount,
-        actor: req.authUser.id,
-        createdAt: now,
-        note: "Traveler cancelled before trip start; Razorpay refund is being processed.",
-      });
     } else {
       booking.paymentStatus = "Cancelled";
       booking.transactionHistory.push({
@@ -203,9 +166,7 @@ const cancelTripMateBooking = asyncHandler(async (req, res) => {
         amount: booking.amount,
         actor: req.authUser.id,
         createdAt: now,
-        note: booking.paymentMethod === "Demo" && booking.paidAt
-          ? "Traveler cancelled a simulated payment; no real funds were moved."
-          : "Traveler cancelled before the trip start date.",
+        note: "Traveler cancelled before the trip start date.",
       });
     }
     await booking.save({ session });
@@ -263,7 +224,6 @@ const cancelTripMateBooking = asyncHandler(async (req, res) => {
       status: "cancelled",
       booking,
       tripTitle: trip.title,
-      needsRazorpayRefund,
       cashRefundPending: isCashRefund,
     };
   });
@@ -274,27 +234,11 @@ const cancelTripMateBooking = asyncHandler(async (req, res) => {
   if (result.status === "trip-not-found") return res.status(404).json({ success: false, message: "Trip not found." });
   if (result.status === "trip-started") return res.status(409).json({ success: false, message: "Bookings can only be cancelled before the trip starts." });
 
-  if (result.needsRazorpayRefund) {
-    if (!razorpayService.isRazorpayConfigured()) {
-      return res.status(503).json({ success: false, message: "Your booking is cancelled, but the Razorpay refund cannot be processed until payment credentials are configured." });
-    }
-    try {
-      await refundCancelledRazorpayPayment(razorpayService.getRazorpayClient(), result.booking._id, {
-        id: result.booking.razorpayPaymentId,
-        order_id: result.booking.razorpayOrderId,
-      });
-    } catch {
-      return res.status(502).json({ success: false, message: "Your booking is cancelled, but the Razorpay refund could not be completed. Please retry or contact support." });
-    }
-  }
-
   res.json({
     success: true,
     message: result.cashRefundPending
       ? "Booking cancelled and the seat released. The organizer must return your cash payment and confirm the refund."
-      : result.needsRazorpayRefund
-        ? "Booking cancelled and the Razorpay refund was initiated."
-        : "Booking cancelled and the trip seat released.",
+      : "Booking cancelled and the trip seat released.",
     data: result.booking,
   });
 });

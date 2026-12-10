@@ -1,5 +1,6 @@
 import { FiCalendar, FiMapPin, FiUsers } from "react-icons/fi";
 import { Link } from "react-router-dom";
+import SafeImage from "../../common/SafeImage";
 
 export default function TripCard({ trip, organizer = false }) {
   return (
@@ -10,7 +11,7 @@ export default function TripCard({ trip, organizer = false }) {
     >
       <article>
         <div className="relative h-44 overflow-hidden">
-          {trip.image ? <img src={trip.image} alt={trip.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" /> : <div className="h-full bg-gradient-to-br from-white via-[#f1f8f7] to-[#e6f2f0]" aria-hidden="true" />}
+          <SafeImage src={trip.image} alt={trip.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />
           <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-gray-700 backdrop-blur">{trip.status}</span>
         </div>
         <div className="p-4">

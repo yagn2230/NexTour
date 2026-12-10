@@ -20,7 +20,8 @@ import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
 import { tripService } from "../services/tripService";
 import { API_BASE_URL } from "../utils/api";
-import { calculateDuration, formatCurrency, formatDateRange } from "../utils/formatters";
+import { calculateDuration, formatCurrency, formatTripCostPerPerson, formatDateRange } from "../utils/formatters";
+import SafeImage from "../components/common/SafeImage";
 
 const resolveImageUrl = (image) => {
   const value = typeof image === "string" ? image : image?.url;
@@ -80,14 +81,20 @@ export default function ExploreTripDetails() {
 
   useEffect(() => {
     let active = true;
-    tripService.getTripById(tripId)
-      .then((response) => {
+    const loadTrip = async () => {
+      try {
+        let response;
+        try {
+          response = await tripService.getTripById(tripId);
+        } catch (publicError) {
+          if (!isAuthenticated) throw publicError;
+          response = await tripService.getEditableTripById(tripId);
+        }
         if (!active) return;
         if (!response.trip) throw new Error("The server returned an unexpected trip response.");
         setActiveImage(getImages(response.trip)[0] || "");
         setTripPage({ tripId, trip: response.trip, loading: false, error: "" });
-      })
-      .catch((loadError) => {
+      } catch (loadError) {
         if (active) {
           setTripPage({
             tripId,
@@ -96,9 +103,11 @@ export default function ExploreTripDetails() {
             error: loadError.message || "Unable to load trip details.",
           });
         }
-      });
+      }
+    };
+    loadTrip();
     return () => { active = false; };
-  }, [tripId, reloadKey]);
+  }, [tripId, reloadKey, isAuthenticated]);
 
   useEffect(() => {
     let active = true;
@@ -137,6 +146,8 @@ export default function ExploreTripDetails() {
     : getUserId(trip?.organizer);
   const isOrganizer = Boolean(user && organizerId === getUserId(user));
   const remainingSpots = Math.max(0, Number(trip?.maxMembers || 0) - Number(trip?.currentMembers || 0));
+  const isFull = trip?.status === "Full"
+    || (Number(trip?.maxMembers) > 0 && Number(trip?.currentMembers) >= Number(trip?.maxMembers));
   const destination = [trip?.city, trip?.state, trip?.country]
     .filter(Boolean)
     .filter((part, index, parts) => parts.indexOf(part) === index)
@@ -206,8 +217,8 @@ export default function ExploreTripDetails() {
     <div className="min-h-screen bg-[#f8faf9]">
       <Navbar />
       <main className="mx-auto max-w-7xl px-5 py-7 sm:px-8">
-        <Link to="/explore" className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-slate-600 transition hover:text-[#00796B]">
-          <FiArrowLeft />Back to Explore
+        <Link to={isOrganizer ? "/organizer/dashboard#dashboard-trips" : "/explore"} className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-slate-600 transition hover:text-[#00796B]">
+          <FiArrowLeft />{isOrganizer ? "Back to My Trips" : "Back to Explore"}
         </Link>
 
         <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -215,13 +226,18 @@ export default function ExploreTripDetails() {
             <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
               <div className="relative h-[300px] bg-slate-200 sm:h-[440px]">
                 {activeImage ? (
-                  <img src={activeImage} alt={trip.title} className="h-full w-full object-cover" />
+                  <SafeImage src={activeImage} alt={trip.title} loading="eager" decoding="async" className="h-full w-full object-cover" />
                 ) : (
                   <div className="grid h-full place-items-center text-sm font-medium text-slate-500">No trip photos available</div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-8">
-                  {trip.category && <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-200">{trip.category}</p>}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {trip.category && <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-200">{trip.category}</p>}
+                    {isOrganizer && <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800">{trip.approvalStatus || "Pending approval"}</span>}
+                    {isOrganizer && <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800">{trip.status || "Status not set"}</span>}
+                    {isFull && <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">Trip Full</span>}
+                  </div>
                   <h1 className="mt-2 max-w-3xl text-3xl font-black leading-tight sm:text-5xl">{trip.title}</h1>
                   <p className="mt-3 flex items-center gap-2 text-sm font-medium text-white/90 sm:text-base"><FiMapPin />{destination}</p>
                 </div>
@@ -237,7 +253,7 @@ export default function ExploreTripDetails() {
                       aria-pressed={activeImage === image}
                       className={`h-20 w-28 shrink-0 overflow-hidden rounded-xl border-2 transition ${activeImage === image ? "border-[#00796B]" : "border-transparent opacity-75 hover:opacity-100"}`}
                     >
-                      <img src={image} alt="" className="h-full w-full object-cover" />
+                      <SafeImage src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -275,9 +291,8 @@ export default function ExploreTripDetails() {
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Estimated trip budget</p>
-                  <p className="mt-1 text-3xl font-black text-slate-900">{formatCurrency(Number(trip.totalBudget || 0))}</p>
-                  {trip.pricePerPerson != null && <p className="mt-1 text-sm font-semibold text-slate-600">{formatCurrency(Number(trip.pricePerPerson))} per person</p>}
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Budget per person</p>
+                  <p className="mt-1 text-3xl font-black text-slate-900">{formatTripCostPerPerson(trip)}</p>
                 </div>
                 <button
                   type="button"
@@ -297,7 +312,11 @@ export default function ExploreTripDetails() {
                 <TripFact icon={<FiClock />} label="Duration" value={`${tripDays} day${tripDays === 1 ? "" : "s"}`} />
                 <TripFact icon={<FiUsers />} label="Group size" value={`${trip.currentMembers || 0} / ${trip.maxMembers || "—"} travelers`} />
                 <TripFact icon={<FiMapPin />} label="Spots left" value={trip.maxMembers ? String(remainingSpots) : "Not specified"} />
+                <TripFact icon={<FiMapPin />} label="Total trip budget" value={trip.totalBudget == null ? "Not specified" : formatCurrency(Number(trip.totalBudget))} />
+                <TripFact icon={<FiUsers />} label="Join price per person" value={trip.pricePerPerson == null ? "Not set" : formatCurrency(Number(trip.pricePerPerson))} />
+                {isOrganizer && <TripFact icon={<FiMapPin />} label="Public listing" value={trip.isPublic ? "Visible" : "Private"} />}
               </div>
+              {isFull && <p role="status" className="mt-5 rounded-xl bg-rose-50 p-3 text-center text-sm font-semibold text-rose-800">This trip is full. No more seats are available.</p>}
               {isAuthenticated ? (
                 isOrganizer ? (
                   <p className="mt-5 rounded-xl bg-slate-50 p-3 text-center text-sm font-semibold text-slate-600">You’re organizing this trip.</p>
@@ -305,13 +324,17 @@ export default function ExploreTripDetails() {
                   <Link to="/bookings" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800"><FiCheck />Request accepted · View booking</Link>
                 ) : currentRequestState === "pending" ? (
                   <Link to="/my-requests" className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-teal-50 p-3 text-sm font-bold text-teal-800"><FiCheck />Request pending · Track status</Link>
-                ) : remainingSpots === 0 || trip.status !== "Open" ? (
+                ) : isFull ? (
+                  <button type="button" disabled className="mt-5 w-full cursor-not-allowed rounded-xl bg-slate-200 px-5 py-3.5 text-sm font-bold text-slate-600">Trip Full</button>
+                ) : trip.status !== "Open" ? (
                   <p className="mt-5 rounded-xl bg-slate-50 p-3 text-center text-sm font-semibold text-slate-600">This trip is not accepting requests right now.</p>
                 ) : (
                   <button type="button" onClick={requestSpot} disabled={currentRequestState === "submitting"} className="mt-5 w-full rounded-xl bg-[#006f68] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#005c56] disabled:cursor-wait disabled:opacity-60">
                     {currentRequestState === "submitting" ? "Sending request…" : "Request to join"}
                   </button>
                 )
+              ) : isFull ? (
+                <button type="button" disabled className="mt-5 w-full cursor-not-allowed rounded-xl bg-slate-200 px-5 py-3.5 text-sm font-bold text-slate-600">Trip Full</button>
               ) : (
                 <Link to="/login" state={{ from: location }} className="mt-5 block w-full rounded-xl bg-[#006f68] px-5 py-3.5 text-center text-sm font-bold text-white transition hover:bg-[#005c56]">Sign in to request a spot</Link>
               )}
@@ -322,7 +345,7 @@ export default function ExploreTripDetails() {
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Trip organizer</p>
               <div className="mt-4 flex items-center gap-3">
                 {trip.organizer?.profileImage ? (
-                  <img src={resolveImageUrl(trip.organizer.profileImage)} alt="" className="h-12 w-12 rounded-full object-cover" />
+                  <SafeImage src={resolveImageUrl(trip.organizer.profileImage)} alt="" className="h-12 w-12 rounded-full object-cover" />
                 ) : (
                   <span className="grid h-12 w-12 place-items-center rounded-full bg-teal-50 text-lg font-black text-[#00796B]">{organizerName.charAt(0).toUpperCase()}</span>
                 )}
@@ -352,7 +375,7 @@ export default function ExploreTripDetails() {
             </section>
           </aside>
         </div>
-        <RelatedTrips key={tripId} tripId={tripId} />
+        {trip.approvalStatus === "Approved" && trip.isPublic && <RelatedTrips key={tripId} tripId={tripId} />}
       </main>
       {reportTarget && (
         <ReportModal

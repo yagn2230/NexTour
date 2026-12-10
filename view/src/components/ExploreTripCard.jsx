@@ -11,8 +11,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
-import { formatCurrency } from "../utils/formatters";
+import { formatTripCostPerPerson } from "../utils/formatters";
 import { API_BASE_URL } from "../utils/api";
+import SafeImage from "./common/SafeImage";
 
 /* ---------- helpers ---------- */
 
@@ -99,9 +100,10 @@ export default function ExploreTripCard({ trip, isFavorite = false, onFavoriteCh
     [trip]
   );
   const duration = useMemo(() => getDuration(trip), [trip]);
+  const isFull = trip.status === "Full"
+    || (Number(trip.maxMembers) > 0 && Number(trip.currentMembers) >= Number(trip.maxMembers));
 
-  const budget = trip.totalBudget ?? trip.budget ?? trip.price;
-  const hasBudget = budget !== undefined && budget !== null && budget !== "";
+  const costPerPerson = formatTripCostPerPerson(trip);
   const organizerAvatarValue =
     trip.organizer?.profileImage || trip.organizer?.avatar;
   const organizerAvatar = organizerAvatarValue
@@ -170,9 +172,11 @@ export default function ExploreTripCard({ trip, isFavorite = false, onFavoriteCh
           className="absolute inset-0"
         >
         {currentImage ? (
-          <img
+          <SafeImage
             src={currentImage.image}
             alt={`${trip.title || "Trip"} — photo ${currentImage.index + 1}`}
+            loading="lazy"
+            decoding="async"
             onError={() => {
               setFailedImages((failed) => new Set(failed).add(currentImage.index));
               const nextImage = availableImages.find(({ index }) => index !== currentImage.index);
@@ -199,6 +203,12 @@ export default function ExploreTripCard({ trip, isFavorite = false, onFavoriteCh
         {trip.isFeatured && (
           <span className="absolute bottom-3.5 left-3.5 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1.5 text-xs font-bold text-amber-950 shadow-sm">
             <FiStar size={13} fill="currentColor" />Featured
+          </span>
+        )}
+
+        {isFull && (
+          <span className="absolute bottom-3.5 right-3.5 rounded-full bg-rose-100 px-3 py-1.5 text-xs font-bold text-rose-800 shadow-sm">
+            Trip Full
           </span>
         )}
 
@@ -256,7 +266,7 @@ export default function ExploreTripCard({ trip, isFavorite = false, onFavoriteCh
         {/* organizer */}
         <div className="flex items-center gap-2.5">
           {organizerAvatar && !organizerAvatarFailed ? (
-            <img
+            <SafeImage
               src={organizerAvatar}
               alt={organizerName}
               className="h-9 w-9 rounded-full object-cover ring-2 ring-white shadow-sm"
@@ -313,16 +323,14 @@ export default function ExploreTripCard({ trip, isFavorite = false, onFavoriteCh
           </div>
         )}
 
-        {/* footer: budget + category */}
+        {/* footer: cost per person + category */}
         <div className="mt-2 flex items-end justify-between border-t border-slate-200/70 pt-2">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-              Trip budget
+              Cost Per Person
             </p>
-            <p className="mt-0.5 text-[20px] font-extrabold tracking-tight text-slate-900">
-              {hasBudget
-                ? formatCurrency(Number(budget))
-                : "Not specified"}
+            <p className="mt-0.5 max-w-[210px] text-[15px] font-bold leading-5 text-slate-900">
+              {costPerPerson}
             </p>
           </div>
 

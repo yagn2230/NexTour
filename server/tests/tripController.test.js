@@ -3,10 +3,11 @@ const { test } = require("node:test");
 const Trip = require("../models/Trip");
 const User = require("../models/userSchme");
 const PlatformSettings = require("../models/PlatformSettings");
-const { getExploreTrips } = require("../controllers/tripController");
+const { getExploreTrips, joinTrip } = require("../controllers/tripController");
 
 test("Explore endpoint builds supported filters and rejects invalid ranges", async () => {
   const originalTripFind = Trip.find;
+  const originalTripCountDocuments = Trip.countDocuments;
   const originalUserFind = User.find;
   const originalSettingsFindOne = PlatformSettings.findOne;
   let capturedQuery = null;
@@ -14,6 +15,9 @@ test("Explore endpoint builds supported filters and rejects invalid ranges", asy
     getExploreTrips(
       { query },
       {
+        set() {
+          return this;
+        },
         status(code) {
           response.statusCode = code;
           return this;
@@ -32,10 +36,15 @@ test("Explore endpoint builds supported filters and rejects invalid ranges", asy
     Trip.find = (query) => {
       capturedQuery = query;
       return {
+        select() { return this; },
         populate() { return this; },
-        sort() { return Promise.resolve([]); },
+        sort() { return this; },
+        skip() { return this; },
+        limit() { return this; },
+        lean: async () => [],
       };
     };
+    Trip.countDocuments = async () => 0;
     User.find = (query) => ({
       distinct: async (field) => {
         assert.deepEqual(Object.keys(query), ["languages"]);
@@ -93,7 +102,52 @@ test("Explore endpoint builds supported filters and rejects invalid ranges", asy
     assert.equal(capturedQuery, null);
   } finally {
     Trip.find = originalTripFind;
+    Trip.countDocuments = originalTripCountDocuments;
     User.find = originalUserFind;
     PlatformSettings.findOne = originalSettingsFindOne;
+  }
+});
+
+test("direct joins reject full trips with the full-trip message and status", async () => {
+  const originalTripFindById = Trip.findById;
+  const tripId = "507f1f77bcf86cd799439011";
+  const trip = {
+    _id: tripId,
+    approvalStatus: "Approved",
+    status: "Open",
+    currentMembers: 4,
+    maxMembers: 4,
+    members: [],
+    save: async function save() {
+      this.status = "Full";
+      return this;
+    },
+  };
+  const invokeJoin = () => new Promise((resolve, reject) => {
+    joinTrip(
+      { params: { id: tripId }, authUser: { id: "507f1f77bcf86cd799439012" } },
+      {
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+          resolve(this);
+          return this;
+        },
+      },
+      reject
+    );
+  });
+
+  try {
+    Trip.findById = async () => trip;
+    const response = await invokeJoin();
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.body.message, "This trip is full. No more seats are available.");
+    assert.equal(trip.status, "Full");
+  } finally {
+    Trip.findById = originalTripFindById;
   }
 });

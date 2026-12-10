@@ -8,6 +8,24 @@ const configuredApiUrl = import.meta.env.VITE_API_BASE_URL
   || (import.meta.env.DEV ? 'http://localhost:5000' : 'https://nextour-1.onrender.com');
 export const API_BASE_URL = configuredApiUrl.replace(/\/$/, '');
 
+const getCache = new Map();
+const getInflight = new Map();
+const GET_CACHE_TTL_MS = 60_000;
+
+const isCacheableGet = (endpoint) =>
+  endpoint.startsWith('/trips/explore')
+  || endpoint.startsWith('/trips/related/')
+  || endpoint.startsWith('/trips/public/')
+  || endpoint.startsWith('/destinations');
+
+const invalidateApiCache = (endpoint = '') => {
+  for (const key of getCache.keys()) {
+    if (!endpoint || endpoint.includes('/trips') && key.includes('/trips')) {
+      getCache.delete(key);
+    }
+  }
+};
+
 /**
  * Get stored Auth Token
  */
@@ -19,6 +37,13 @@ export const getAuthToken = () => {
  * Fetch API Wrapper
  */
 export const apiFetch = async (endpoint, options = {}) => {
+  const method = String(options.method || 'GET').toUpperCase();
+  if (method === 'GET' && isCacheableGet(endpoint)) {
+    const cached = getCache.get(endpoint);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+    if (getInflight.has(endpoint)) return getInflight.get(endpoint);
+  }
+
   const token = getAuthToken();
   
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -37,6 +62,7 @@ export const apiFetch = async (endpoint, options = {}) => {
     headers,
   };
 
+  const request = (async () => {
   try {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
     const data = await response.json().catch(() => ({}));
@@ -60,6 +86,9 @@ export const apiFetch = async (endpoint, options = {}) => {
       throw error;
     }
 
+    if (method === 'GET' && isCacheableGet(endpoint)) {
+      getCache.set(endpoint, { value: data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+    }
     return data;
   } catch (error) {
     if (error.status !== 401 && error.status !== 403) {
@@ -67,6 +96,19 @@ export const apiFetch = async (endpoint, options = {}) => {
     }
     throw error;
   }
+  })();
+
+  if (method === 'GET' && isCacheableGet(endpoint)) {
+    getInflight.set(endpoint, request);
+    try {
+      return await request;
+    } finally {
+      getInflight.delete(endpoint);
+    }
+  }
+  const result = await request;
+  if (method !== 'GET') invalidateApiCache(endpoint);
+  return result;
 };
 
 /**

@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const path = require("node:path");
 const mongoose = require("mongoose");
+const sharp = require("sharp");
 const { removeUploadedFile } = require("../middleware/uploadMiddleware");
 
 const PROFILE_IMAGE_PREFIX = "/uploads/profiles/";
@@ -22,23 +23,23 @@ const getProfileImageBucket = () => {
 };
 
 const storeProfileImage = async (file) => {
-  const extension = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-  }[file.mimetype];
-  if (!Buffer.isBuffer(file.buffer) || !extension) {
+  if (!Buffer.isBuffer(file.buffer)) {
     throw new Error("A validated JPEG, PNG, or WebP profile image is required.");
   }
 
-  const filename = `${crypto.randomUUID()}${extension}`;
+  const optimizedBuffer = await sharp(file.buffer)
+    .rotate()
+    .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer();
+  const filename = `${crypto.randomUUID()}.webp`;
   const uploadStream = getProfileImageBucket().openUploadStream(filename, {
-    metadata: { contentType: file.mimetype },
+    metadata: { contentType: "image/webp" },
   });
   await new Promise((resolve, reject) => {
     uploadStream.once("error", reject);
     uploadStream.once("finish", resolve);
-    uploadStream.end(file.buffer);
+    uploadStream.end(optimizedBuffer);
   });
   return `${PROFILE_IMAGE_PREFIX}${filename}`;
 };

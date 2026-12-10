@@ -1,6 +1,7 @@
 const express = require("express");
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
 const authMiddleware = require("../middleware/authMiddleware");
+const { handleValidationResult } = require("../middleware/validationMiddleware");
 const {
   createReview,
   getReviewsForUser,
@@ -13,18 +14,15 @@ const validateReview = [
   body("userId").isMongoId(),
   body("tripId").isMongoId(),
   body("rating").isInt({ min: 1, max: 5 }),
-  body("comment").optional().isString().isLength({ max: 2000 }),
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed.",
-        errors: errors.array().map((error) => ({ field: error.path, message: error.msg })),
-      });
-    }
-    next();
-  },
+  body("comment")
+    .optional()
+    .isString()
+    .withMessage("Comment must be text.")
+    .bail()
+    .trim()
+    .isLength({ max: 2000 })
+    .withMessage("Comment must be 2000 characters or fewer."),
+  handleValidationResult,
 ];
 
 router.get("/user/:userId", getReviewsForUser);

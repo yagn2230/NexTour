@@ -4,6 +4,12 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    cssCodeSplit: true,
+    sourcemap: false,
+    target: 'es2020',
+    chunkSizeWarningLimit: 700,
+  },
   server: {
     proxy: {
       '/auth': {

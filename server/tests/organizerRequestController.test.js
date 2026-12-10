@@ -45,7 +45,6 @@ test("accepting a request adds a member, updates counts, closes a full trip, and
     bookingCreate: BookingPayment.create,
     conversationFindOneAndUpdate: ChatConversation.findOneAndUpdate,
     nodeEnv: process.env.NODE_ENV,
-    paymentMode: process.env.PAYMENT_MODE,
   };
   const requestId = new mongoose.Types.ObjectId();
   const applicantId = new mongoose.Types.ObjectId();
@@ -78,7 +77,6 @@ test("accepting a request adds a member, updates counts, closes a full trip, and
 
   try {
     process.env.NODE_ENV = "test";
-    process.env.PAYMENT_MODE = "demo";
     Trip.findOne = async (filter) => {
       lookupFilter = filter;
       return {
@@ -140,8 +138,8 @@ test("accepting a request adds a member, updates counts, closes a full trip, and
     assert.equal(userUpdates.length, 3);
     assert.equal(userUpdates[1].update.$push.notifications.$each[0].type, "trip-request-accepted");
     assert.equal(userUpdates[2].update.$push.notifications.$each[0].type, "trip-request-declined");
-    assert.equal(createdBooking.paymentMethod, "Demo");
-    assert.equal(createdBooking.paymentStatus, "Pending");
+    assert.equal(createdBooking.paymentMethod, "Cash");
+    assert.equal(createdBooking.paymentStatus, "Cash Payment Pending");
     assert.equal(createdBooking.bookingStatus, "Accepted");
     assert.equal(createdBooking.amount, 125);
     assert.equal(createdConversation.update.$set.status, "Active");
@@ -157,8 +155,6 @@ test("accepting a request adds a member, updates counts, closes a full trip, and
     ChatConversation.findOneAndUpdate = originals.conversationFindOneAndUpdate;
     if (originals.nodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = originals.nodeEnv;
-    if (originals.paymentMode === undefined) delete process.env.PAYMENT_MODE;
-    else process.env.PAYMENT_MODE = originals.paymentMode;
   }
 });
 
@@ -264,7 +260,7 @@ test("admins can decide requests across trips without an organizer ownership fil
       params: { requestId: requestId.toString() },
     });
     assert.equal(response.statusCode, 200);
-    assert.equal(response.body.data.status, "Declined");
+    assert.equal(response.body.data.status, "Rejected");
     assert.equal(lookupFilter.organizer, undefined);
   } finally {
     Trip.findOne = originalFindOne;
@@ -299,7 +295,7 @@ test("legacy trips without per-person pricing cannot accept new bookings", async
   }
 });
 
-test("paid trip requests use cash when demo payments are disabled", async () => {
+test("paid trip requests create cash payment bookings", async () => {
   const originals = {
     findOne: Trip.findOne,
     findOneAndUpdate: Trip.findOneAndUpdate,
@@ -311,7 +307,6 @@ test("paid trip requests use cash when demo payments are disabled", async () => 
     conversationFindOneAndUpdate: ChatConversation.findOneAndUpdate,
   };
   const originalNodeEnv = process.env.NODE_ENV;
-  const originalPaymentMode = process.env.PAYMENT_MODE;
   const requestId = new mongoose.Types.ObjectId();
   const applicantId = new mongoose.Types.ObjectId();
   const organizerId = new mongoose.Types.ObjectId();
@@ -320,7 +315,6 @@ test("paid trip requests use cash when demo payments are disabled", async () => 
   let createdBooking;
   try {
     process.env.NODE_ENV = "production";
-    process.env.PAYMENT_MODE = "demo";
     Trip.findOne = async () => ({
       _id: tripId,
       organizer: organizerId,
@@ -356,7 +350,7 @@ test("paid trip requests use cash when demo payments are disabled", async () => 
     });
     assert.equal(response.statusCode, 200);
     assert.equal(createdBooking.paymentMethod, "Cash");
-    assert.equal(createdBooking.paymentStatus, "Pending");
+    assert.equal(createdBooking.paymentStatus, "Cash Payment Pending");
   } finally {
     Trip.findOne = originals.findOne;
     Trip.findOneAndUpdate = originals.findOneAndUpdate;
@@ -368,8 +362,6 @@ test("paid trip requests use cash when demo payments are disabled", async () => 
     ChatConversation.findOneAndUpdate = originals.conversationFindOneAndUpdate;
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = originalNodeEnv;
-    if (originalPaymentMode === undefined) delete process.env.PAYMENT_MODE;
-    else process.env.PAYMENT_MODE = originalPaymentMode;
   }
 });
 

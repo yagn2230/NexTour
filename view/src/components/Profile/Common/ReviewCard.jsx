@@ -1,11 +1,12 @@
 import { FiStar } from "react-icons/fi";
+import SafeImage from "../../common/SafeImage";
 
 export default function ReviewCard({ review }) {
   return (
     <article className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <img src={review.avatar} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
+          <SafeImage src={review.avatar} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
           <div className="min-w-0">
             <p className="truncate font-semibold text-slate-900">{review.name}</p>
             <p className="text-xs text-slate-500">{review.date}</p>

@@ -21,7 +21,7 @@ const bookingPaymentSchema = new mongoose.Schema(
     organizer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     traveler: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     joinRequest: { type: mongoose.Schema.Types.ObjectId, required: true },
-    paymentMethod: { type: String, enum: ["Demo", "Razorpay", "Free", "Cash"], default: "Demo", required: true },
+    paymentMethod: { type: String, enum: ["Free", "Cash"], default: "Cash", required: true },
     paymentStatus: {
       type: String,
       enum: ["Pending", "Cash Payment Pending", "Paid", "Failed", "Refund Pending", "Refunded", "Not Required", "Cancelled"],
@@ -47,11 +47,6 @@ const bookingPaymentSchema = new mongoose.Schema(
     cancellationBy: { type: String, enum: ["", "Traveler", "Organizer", "Admin"], default: "" },
     amount: { type: Number, min: 0, required: true },
     paidAt: { type: Date, default: null },
-    razorpayOrderId: { type: String, trim: true, default: "" },
-    razorpayPaymentId: { type: String, trim: true, default: "" },
-    razorpayRefundId: { type: String, trim: true, default: "" },
-    razorpayRefundPending: { type: Boolean, default: false },
-    razorpayRefundStartedAt: { type: Date, default: null },
     transactionHistory: { type: [transactionSchema], default: [] },
   },
   { timestamps: true }

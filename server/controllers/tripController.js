@@ -11,6 +11,7 @@ const BookingPayment = require("../models/BookingPayment");
 const ChatConversation = require("../models/ChatConversation");
 const withTransaction = require("../services/withTransaction");
 const { asyncHandler } = require("../middleware/errorMiddleware");
+const { storeTripImage } = require("../services/tripImageStorage");
 
 const asIdString = (value) => value?._id?.toString() || value?.toString();
 const notifyTripParticipants = async (trip, notification, session) => {
@@ -61,6 +62,14 @@ const validateSelectedPlaces = async ({ country, state, city, famousPlaces }) =>
 
   return null;
 };
+
+const uploadTripImage = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: "Choose an image to upload." });
+  }
+  const url = await storeTripImage(req.file);
+  res.status(201).json({ success: true, data: { url } });
+});
 
 //create the trip
 const createTrip = asyncHandler(async (req, res) => {
@@ -174,6 +183,7 @@ const getMyTrips = asyncHandler(async (req, res) => {
     .populate("members.user", "fullName email profileImage")
     .sort({ createdAt: -1 });
 
+  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   res.status(200).json({
     success: true,
     count: trips.length,
@@ -206,8 +216,22 @@ const joinTrip = asyncHandler(async (req, res) => {
       message: "You have already joined this trip.",
     });
   }
-  if (trip.status !== "Open" || trip.currentMembers >= trip.maxMembers) {
-    return res.status(409).json({ success: false, message: "This trip is full." });
+  if (trip.currentMembers >= trip.maxMembers) {
+    if (!["Ongoing", "Completed", "Cancelled"].includes(trip.status)) {
+      trip.status = "Full";
+      await trip.save();
+    }
+    return res.status(409).json({
+      success: false,
+      message: "This trip is full. No more seats are available.",
+    });
+  }
+  if (trip.status === "Full") {
+    trip.status = "Open";
+    await trip.save();
+  }
+  if (trip.status !== "Open") {
+    return res.status(409).json({ success: false, message: "This trip is not accepting joins." });
   }
 
   trip.members.push({ user: userId, role: "TripMate", joinedAt: new Date() });
@@ -335,7 +359,8 @@ const getPublicTripById = asyncHandler(async (req, res) => {
   })
     .select("-joinRequests")
     .populate("organizer", "fullName username profileImage averageRating")
-    .populate("members.user", "fullName username profileImage");
+    .populate("members.user", "fullName username profileImage")
+    .lean();
 
   if (!trip) {
     return res.status(404).json({
@@ -344,6 +369,7 @@ const getPublicTripById = asyncHandler(async (req, res) => {
     });
   }
 
+  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
   res.status(200).json({ success: true, isOrganizer: false, trip });
 });
 
@@ -828,19 +854,37 @@ const getExploreTrips = asyncHandler(async (req, res) => {
     ];
   }
 
-  const trips = await Trip.find(query)
-    .populate("organizer", "fullName username profileImage averageRating totalTripsCreated")
-    .populate("members.user", "fullName profileImage")
-    .sort({ isFeatured: -1, createdAt: -1 });
+  const requestedPage = Number.parseInt(req.query.page, 10);
+  const requestedLimit = Number.parseInt(req.query.limit, 10);
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const limit = Number.isInteger(requestedLimit)
+    ? Math.min(Math.max(requestedLimit, 1), 60)
+    : 60;
+
+  const [trips, total] = await Promise.all([
+    Trip.find(query)
+      .select("title description destination country state city category coverImage images startDate endDate totalBudget pricePerPerson maxMembers currentMembers status approvalStatus isPublic isFeatured transportation hotelPreference foodPreference famousPlaces organizer members")
+      .populate("organizer", "fullName username profileImage averageRating totalTripsCreated")
+      .populate("members.user", "fullName profileImage")
+      .sort({ isFeatured: -1, createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Trip.countDocuments(query),
+  ]);
 
   res.status(200).json({
     success: true,
     count: trips.length,
+    total,
+    page,
+    pages: Math.ceil(total / limit),
     trips,
   });
 });
 
 module.exports = {
+  uploadTripImage,
   createTrip,
   getMyTrips,
   getTripById,

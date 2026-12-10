@@ -21,18 +21,21 @@ const getMyProfile = asyncHandler(async (req, res) => {
   const userId = requestUserId(req);
   const user = await User.findById(userId)
     .select("-password")
-    .populate({ path: "wishlist", select: "title destination country city coverImage startDate endDate" });
+    .populate({ path: "wishlist", select: "title destination country city coverImage startDate endDate" })
+    .lean();
   if (!user) return res.status(404).json({ success: false, message: "User not found." });
   const [trips, reviews, bookingHistory] = await Promise.all([
     Trip.find({ $or: [{ organizer: userId }, { "members.user": userId }] })
       .populate("organizer", "fullName username profileImage")
       .populate("members.user", "fullName username profileImage location")
       .populate("joinRequests.user", "fullName username email phone profileImage location city country")
-      .sort({ startDate: 1 }),
+      .sort({ startDate: 1 })
+      .lean(),
     Review.find({ user: userId })
       .populate("reviewer", "fullName username profileImage")
       .populate("trip", "title destination country startDate")
-      .sort({ createdAt: -1 }),
+      .sort({ createdAt: -1 })
+      .lean(),
     BookingPayment.find({ traveler: userId })
       .select("trip attendanceStatus cancellationBy bookingStatus")
       .populate("trip", "status")
@@ -300,30 +303,6 @@ const deleteProfileImage = (field) => asyncHandler(async (req, res) => {
   res.json({ success: true, message: "Image deleted successfully.", data: { [field]: "" } });
 });
 
-const getTrips = (filter) => asyncHandler(async (req, res) => {
-  const userId = requestUserId(req);
-  const trips = await Trip.find({
-    $and: [
-      { $or: [{ organizer: userId }, { "members.user": userId }] },
-      filter,
-    ],
-  })
-    .populate("organizer", "fullName username profileImage")
-    .populate("members.user", "fullName username profileImage")
-    .sort({ startDate: 1 });
-  res.json({ success: true, count: trips.length, data: trips });
-});
-
-const getJoinedTrips = asyncHandler(async (req, res) => {
-  const trips = await Trip.find({
-    "members.user": requestUserId(req),
-    organizer: { $ne: requestUserId(req) },
-  })
-    .populate("organizer", "fullName username profileImage")
-    .sort({ startDate: -1 });
-  res.json({ success: true, count: trips.length, data: trips });
-});
-
 const getWishlist = asyncHandler(async (req, res) => {
   const user = await User.findById(requestUserId(req))
     .populate({ path: "wishlist", select: "title destination country city coverImage startDate endDate status" });
@@ -363,27 +342,6 @@ const removeWishlistItem = asyncHandler(async (req, res) => {
   );
   if (!result.matchedCount) return res.status(404).json({ success: false, message: "User not found." });
   res.json({ success: true, message: "Trip removed from wishlist." });
-});
-
-const getFavoriteDestinations = asyncHandler(async (req, res) => {
-  const userId = requestUserId(req);
-  const trips = await Trip.find({
-    $or: [{ organizer: userId }, { "members.user": userId }],
-    status: "Completed",
-  })
-    .select("country city destination");
-  const counts = new Map();
-  for (const trip of trips) {
-    const destination = trip.city || trip.destination;
-    if (destination) {
-      const key = `${destination}, ${trip.country || ""}`.trim().replace(/, $/, "");
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-  }
-  const data = [...counts.entries()]
-    .map(([destination, tripsCount]) => ({ destination, tripsCount }))
-    .sort((a, b) => b.tripsCount - a.tripsCount);
-  res.json({ success: true, data });
 });
 
 const markNotificationRead = asyncHandler(async (req, res) => {
@@ -433,34 +391,15 @@ const changePassword = asyncHandler(async (req, res) => {
   res.json({ success: true, message: "Password changed successfully." });
 });
 
-const getTravelHistory = getTrips({ status: "Completed" });
-const getUpcomingTripsNow = asyncHandler(async (req, res) => {
-  const trips = await Trip.find({
-    $and: [
-      { $or: [{ organizer: requestUserId(req) }, { "members.user": requestUserId(req) }] },
-      { startDate: { $gte: new Date() }, status: { $nin: ["Completed", "Cancelled"] } },
-    ],
-  })
-    .populate("organizer", "fullName username profileImage")
-    .populate("members.user", "fullName username profileImage")
-    .sort({ startDate: 1 });
-  res.json({ success: true, count: trips.length, data: trips });
-});
-
 module.exports = {
   getMyProfile,
   getPublicUserProfile,
   updateProfile,
   updateProfileImage,
   deleteProfileImage,
-  getUpcomingTrips: getUpcomingTripsNow,
-  getCompletedTrips: getTrips({ status: "Completed" }),
-  getJoinedTrips,
   getWishlist,
   addWishlistItem,
   removeWishlistItem,
-  getFavoriteDestinations,
-  getTravelHistory,
   markNotificationRead,
   deleteNotification,
   changePassword,

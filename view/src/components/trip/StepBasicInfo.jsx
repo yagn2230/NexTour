@@ -3,7 +3,7 @@ import DestinationPicker from "./DestinationPicker";
 
 const fieldClass = "mt-1.5 h-[46px] w-full rounded-xl border border-gray-200 bg-[#f8faf9] px-4 text-sm text-gray-900 outline-none transition-all duration-200 focus:border-[#00796B] focus:ring-4 focus:ring-[#00796B]/10";
 
-export default function StepBasicInfo({ form, update, updateDates, categories = [], categoryError = "", onRetryCategories }) {
+export default function StepBasicInfo({ form, update, updateDates, categories = [], categoryError = "", onRetryCategories, onImageUploadingChange }) {
   const availableCategories = categories.includes(form.category)
     ? categories
     : [...(form.category ? [form.category] : []), ...categories];
@@ -44,7 +44,7 @@ export default function StepBasicInfo({ form, update, updateDates, categories = 
           <span className="mt-1 block text-right text-xs text-gray-400">{form.description.length}/3000</span>
         </label>
         <div className="sm:col-span-2">
-          <ImageUploader coverImage={form.coverImage} images={form.images} onCoverChange={(image) => update("coverImage", image)} onImagesChange={(images) => update("images", images)} />
+          <ImageUploader coverImage={form.coverImage} images={form.images} onCoverChange={(image) => update("coverImage", image)} onImagesChange={(images) => update("images", images)} onUploadingChange={onImageUploadingChange} />
         </div>
         <label className="flex items-center gap-3 rounded-xl bg-[#f1f8f7] p-4 text-sm text-gray-600 sm:col-span-2">
           <input type="checkbox" checked={form.isPublic} onChange={(event) => update("isPublic", event.target.checked)} className="h-4 w-4 accent-[#006f68]" />

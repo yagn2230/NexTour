@@ -4,7 +4,7 @@
 
 Set `MONGODB_URI`, a strong `SESSION_SECRET`, `JWT_SECRET`, and `CLIENT_URL` in the server environment. Render supplies `PORT`; locally it defaults to 5000. MongoDB must run as a replica set (including local development) because booking acceptance, payment completion, cancellations, and chat writes use transactions. `JWT_SECRET` enables bearer-token login responses for reliable cross-site authentication. The frontend uses `http://localhost:5000` in development and defaults to `https://nextour-1.onrender.com` in production; configure `VITE_API_BASE_URL` to override it. `CLIENT_URL` and optional comma-separated `CORS_ORIGINS` must contain the exact deployed frontend origins.
 
-Development checkout can be simulated with `NODE_ENV=development` and `PAYMENT_MODE=demo`; demo payments never move real money and are unavailable in production. To enable Razorpay, configure `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` with keys from the Razorpay Dashboard. Use test-mode keys for development and live-mode keys only after completing Razorpay's merchant onboarding. Configure a Razorpay webhook for `payment.captured` at `/payments/razorpay/webhook`, and set its signing secret as `RAZORPAY_WEBHOOK_SECRET`. Do not commit any of these secrets. Online payments are collected into the configured Razorpay merchant account; organizer payouts are not implemented by this integration.
+NexTour uses a manual cash payment workflow only. Paid join requests remain pending until the organizer confirms receipt of cash.
 
 Production sessions use `SameSite=None; Secure` cookies for the separate Vercel and Render sites and do not allow development localhost origins. Serve the API over HTTPS and configure exact production frontend origins. `GET /health` reports API and MongoDB readiness; unmatched routes return JSON 404 responses.
 
@@ -22,7 +22,7 @@ The existing schema does not define destination descriptions, seasons, budgets, 
 
 ## Destinations and trips
 
-The API allows credentialed requests from `http://localhost:5173` and `http://127.0.0.1:5173` by default. Public destination endpoints:
+In development, the API allows credentialed requests from HTTP loopback origins (`localhost`, `127.0.0.1`, and `::1`) on any port. In production, configure the exact frontend origins in `CLIENT_URL` or comma-separated `CORS_ORIGINS`; local origins are not allowed. Public destination endpoints:
 
 - `GET /destinations/countries`
 - `GET /destinations/states/:country`
@@ -56,7 +56,7 @@ Registered users can join approved trips as Trip Mates. Creating trips requires 
 - `DELETE /organizer/trips/:tripId/members/:memberId` removes an accepted Trip Mate, adjusts the trip seat count and revenue estimate, reopens a previously full trip, and notifies the traveler.
 - `PATCH /organizer/trips/:tripId/status` accepts `{ "status": "Ongoing" }` on or after the trip start date, or `{ "status": "Completed" }` for an ongoing trip on or after its end date. Successful transitions notify the organizer and trip members.
 - The dashboard stats response also includes active trips, average rating, and review count. Per-trip revenue remains accepted Trip Mates multiplied by `pricePerPerson`.
-- Dashboard statistics separately report `collectedRevenue` and `pendingPayments`; demo payments are simulations, not money collected.
+- Dashboard statistics separately report `collectedRevenue` and `pendingPayments`; collected revenue includes organizer-confirmed cash payments.
 - Accepted/rejected requests, new join requests, member removal, trip updates/deletions, and received reviews create user notifications. Users may mark notifications read or delete their own notification.
 
 All management routes require authentication and verified-organizer access, except Admins are authorized to view and manage any trip. Regular users are denied. Applicant email, phone, and location fields are returned only to an authorized organizer or Admin. User profiles support optional `city` and `country`; existing free-form `location` remains available when those fields are unset.
@@ -65,23 +65,18 @@ New trips require `pricePerPerson`, entered separately from the total estimated 
 
 ### Bookings, payments, and private trip chat
 
-- Accepting a paid join request atomically creates an `Accepted` booking with a pending `Demo` payment in development, or a pending `Cash` payment when demo mode is unavailable, plus a private conversation for the organizer and traveler. From My Bookings, the traveler can choose cash or start Razorpay checkout; free trips are confirmed with `Not Required` payment status.
+- Accepting a paid join request atomically creates an `Accepted` booking with `Cash Payment Pending`, plus a private conversation for the organizer and traveler. Free trips are confirmed with `Not Required` payment status.
 - Organizers can mark an active booking `Present`, `Late`, or `No-Show` with `PATCH /organizer/payments/:bookingId/attendance`. Attendance opens on or after the trip start; a no-show can only be recorded after the trip end. Each booking is marked once; an approved appeal changes the no-show to `Excused`.
-- A Trip Mate can cancel an active, unmarked booking before the trip start with `PATCH /payments/:bookingId/cancel` and a 3–500 character `reason`. Cancellation time and reason are retained, the seat and active chat are released, and the organizer is notified. Captured Razorpay payments are refunded through the configured provider; a pending refund remains visible and can be retried. Cash refunds require the organizer to return the cash and confirm it with `PATCH /organizer/payments/:bookingId/mark-cash-refunded`. Demo payments never move real money.
+- A Trip Mate can cancel an active, unmarked booking before the trip start with `PATCH /payments/:bookingId/cancel` and a 3–500 character `reason`. Cancellation time and reason are retained, the seat and active chat are released, and the organizer is notified. Cash refunds require the organizer to return the cash and confirm it with `PATCH /organizer/payments/:bookingId/mark-cash-refunded`.
 - A traveler can submit one no-show appeal with `POST /appeals/no-show` as multipart form data (`bookingId`, `reason`, and `evidence`). Evidence is validated PDF/JPEG/PNG/WebP (max 10 MB), stored privately, and downloadable only by administrators. Admin review uses `GET /admin/no-show-appeals`, `GET /admin/no-show-appeals/:appealId/evidence`, and `PATCH /admin/no-show-appeals/:appealId/decision` with `decision: Approved|Rejected` and an explanation when rejecting.
 - A recorded no-show increments the traveler's count. At two no-shows they receive a warning; at three they are restricted from requesting or being accepted into new trips for 30 days and appear in `GET /admin/no-show-offenders`. Admins can approve appeals to excuse a no-show, decrement the count, and clear the restriction when the count falls below three. Organizers may report repeat offenders through `POST /reports`.
 - Accepted Trip Mates can submit one report covering both their trip and its organizer from trip details or My Bookings. The server verifies the reporter's accepted join request and stores the organizer with the trip report; admins can review the combined report and moderate the trip or organizer.
 - `GET /profile/me` includes the TripMate's trip, cancellation, no-show, reliability, and attendance statistics. Organizer join-request details include an applicant's attendance history and any active request restriction.
 - `GET /organizer/payments` lists the signed-in organizer's bookings and payment totals; Admins can view all records. `GET /organizer/payments/:bookingId` reads an organizer-owned record (or any record for an Admin).
 - `GET /organizer/payments/analytics?period=daily|weekly|monthly|yearly` returns paid and pending totals, revenue growth against the previous equivalent period, actual payment time buckets, and collected revenue by trip. Admins receive global data.
-- `POST /payments/:bookingId/demo/complete` lets only the authenticated traveler who owns a pending Demo booking simulate a successful payment. It also converts legacy unpaid cash-pending bookings to Demo when completed. It confirms the booking and notifies both parties. The endpoint rejects all requests in production, even if `PAYMENT_MODE=demo`.
-- `POST /payments/:bookingId/razorpay/order` creates or reuses a server-side INR order for the authenticated traveler's pending booking. The amount is taken from the saved booking, never from client input.
-- `POST /payments/:bookingId/razorpay/verify` verifies the Checkout signature, checks the payment against the Razorpay order and amount, captures authorized payments, and only then confirms the booking. Captured-payment webhooks are independently signature-verified and can reconcile a completed checkout if the browser callback is interrupted.
-- `POST /payments/razorpay/webhook` accepts only Razorpay-signed `payment.captured` events. If a pending booking was cancelled before payment capture, the captured payment is refunded through Razorpay.
-- `PATCH /payments/:bookingId/payment-method` lets a traveler switch their own pending booking to Cash. The organizer is notified and must confirm receipt before the booking is confirmed.
 - `PATCH /organizer/payments/:bookingId/mark-cash-paid` lets only the trip organizer confirm a pending cash payment. It records the confirmation and notifies the traveler; Admins cannot confirm cash on an organizer's behalf.
 - `PATCH /organizer/payments/:bookingId/cancel` cancels an accepted booking with a pending payment. It cancels the booking/payment record, removes the traveler from the trip and joined-trip list, releases the seat (reopening a full trip), disables chat, and notifies the traveler. Confirmed bookings cannot be cancelled without a refund workflow; member removal is also blocked for confirmed bookings.
-- Removing a member or leaving a trip also keeps booking state consistent: pending bookings are cancelled and chats are disabled; a traveler with an active accepted/confirmed booking must resolve it with the organizer first. Trip cancellation and deletion are blocked while active bookings exist. Legacy cash-pending records remain readable, can be completed in demo mode, and can be cancelled.
+- Removing a member or leaving a trip also keeps booking state consistent: pending bookings are cancelled and chats are disabled; a traveler with an active accepted/confirmed booking must resolve it with the organizer first. Trip cancellation and deletion are blocked while active bookings exist. Legacy cash-pending records remain readable and can be cancelled.
 - `GET /payments/mine` and `GET /payments/:bookingId` let travelers view their own payment and booking history. Admins can read any booking by ID.
 - `GET /chat/conversations` lists a user's active conversations; Admins can view all conversation records. `GET /chat/conversations/:conversationId/messages` reads a conversation, `POST` to the same path sends a message (up to 2,000 characters), and `PATCH /chat/conversations/:conversationId/read` marks received messages read.
 - Only the organizer and traveler with an active accepted/confirmed booking can send or read chat messages. Admin chat access is read-only. Cancelled or otherwise inactive bookings lose chat access. Message writes update the conversation preview and notify the recipient.
@@ -115,7 +110,7 @@ The frontend admin shell is mounted at `/admin`; its nested pages preserve the s
 - `GET /profile/me`; public profile lookup remains `GET /profile/:username-or-id`.
 - `PUT /profile/update` for editable profile fields including `gallery`.
 - `PATCH|DELETE /profile/profile-image` and `PATCH|DELETE /profile/cover-image`.
-- `GET /profile/upcoming-trips`, `/completed-trips`, `/joined-trips`, `/wishlist`, `/favorite-destinations`, and `/travel-history`.
+- `GET /profile/me` provides profile, trip, wishlist, favorite destination, history, review, notification, and organizer dashboard data. `/profile/wishlist` manages saved trips.
 - `POST /profile/wishlist` with `{ "tripId": "<trip id>" }`; `DELETE /profile/wishlist/:tripId`.
 - `PATCH /profile/notifications/:notificationId/read`.
 - `DELETE /profile/notifications/:notificationId` deletes a notification belonging to the signed-in user.
@@ -140,4 +135,3 @@ Run `npm test` from the server directory for automated Explore filter, organizer
 4. Edit profile details, upload profile/cover images, and add/remove a saved trip.
 5. For join requests, approve a public trip as Admin, set its per-person price, submit requests from two other users, accept one as the organizer, and verify member counts, revenue estimates, full-trip closure, and notifications. Then confirm an Admin can review/manage another organizer's requests, while a regular non-organizer is denied these management endpoints.
 
-The server uses the Razorpay Node SDK for order creation, payment capture, and refunds. Install dependencies with `npm install` after checking out the server repository.

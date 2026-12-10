@@ -22,6 +22,7 @@ import { getPopularTripDestinations, getTripDestination } from "../utils/tripDis
 import DestinationSkeleton from "../components/common/DestinationSkeleton";
 import SkeletonCard from "../components/common/SkeletonCard";
 import TripSkeleton from "../components/common/TripSkeleton";
+import SafeImage from "../components/common/SafeImage";
 
 const getTripImages = (trip) =>
   [trip.coverImage, ...(Array.isArray(trip.images) ? trip.images : [])]
@@ -397,7 +398,7 @@ export default function Home() {
                   aria-label={`Explore ${experience.category} trips`}
                 >
                   {experience.image ? (
-                    <img
+                    <SafeImage
                       src={experience.image}
                       alt={`${experience.category} trip`}
                       loading="lazy"
@@ -446,7 +447,7 @@ export default function Home() {
                                 : "col-start-2 row-start-3"
                     }`;
                     return image ? (
-                      <img
+                      <SafeImage
                         key={`${featured.destination}-${image}`}
                         src={image}
                         alt={`${featured.destination} trip`}
@@ -567,7 +568,7 @@ export default function Home() {
               >
                 <div className="relative grid h-[285px] place-items-center overflow-hidden bg-slate-100 sm:h-[340px]">
                   {leader.image ? (
-                    <img
+                    <SafeImage
                       src={leader.image}
                       alt={leader.name}
                       loading="lazy"
@@ -679,7 +680,7 @@ export default function Home() {
             ) : communityPhotos.length ? (
               <div className="grid h-[440px] grid-cols-3 grid-rows-3 gap-2.5 sm:h-[560px] sm:gap-3">
                 {communityPhotos.slice(0, 6).map((photo, index) => (
-                  <img
+                  <SafeImage
                     key={photo.image}
                     src={photo.image}
                     alt={photo.alt}

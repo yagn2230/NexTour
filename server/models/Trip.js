@@ -69,7 +69,7 @@ const joinRequestSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["Pending", "Accepted", "Declined", "Cancelled"],
+      enum: ["Pending", "Accepted", "Declined", "Rejected", "Cancelled"],
       default: "Pending",
     },
     requestedAt: {
@@ -587,6 +587,13 @@ tripSchema.index({
   destination: 1,
   category: 1,
   startDate: 1,
+});
+
+tripSchema.index({
+  approvalStatus: 1,
+  isPublic: 1,
+  isFeatured: -1,
+  createdAt: -1,
 });
 
 

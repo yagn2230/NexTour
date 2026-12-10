@@ -33,7 +33,7 @@ const TravelerBookingsPage = lazy(() => import('./pages/TravelerBookingsPage.jsx
 const TravelerRequestsPage = lazy(() => import('./pages/TravelerRequestsPage.jsx'))
 const ChatPage = lazy(() => import('./pages/ChatPage.jsx'))
 const PublicTravelerProfile = lazy(() => import('./pages/PublicTravelerProfile.jsx'))
-import Home from './pages/Home.jsx'
+const Home = lazy(() => import('./pages/Home.jsx'))
 
 
 function App() {

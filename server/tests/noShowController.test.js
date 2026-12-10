@@ -249,6 +249,44 @@ test("temporarily restricted travelers cannot submit another trip request", asyn
   }
 });
 
+test("full trips reject join requests and persist the full status", async () => {
+  const originalUserFindById = User.findById;
+  const originalTripFindById = Trip.findById;
+  const travelerId = new mongoose.Types.ObjectId();
+  const tripId = new mongoose.Types.ObjectId();
+  const trip = {
+    _id: tripId,
+    organizer: new mongoose.Types.ObjectId(),
+    approvalStatus: "Approved",
+    status: "Open",
+    isPublic: true,
+    currentMembers: 3,
+    maxMembers: 3,
+    members: [],
+    joinRequests: [],
+    save: async function save() {
+      this.status = "Full";
+      return this;
+    },
+  };
+  try {
+    User.findById = () => ({ select: async () => ({ noShowCount: 0 }) });
+    Trip.findById = async () => trip;
+    const response = await invoke(createTripRequest, {
+      authUser: { id: travelerId.toString(), role: "User" },
+      params: { tripId: tripId.toString() },
+      body: {},
+    });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.body.message, "This trip is full. No more seats are available.");
+    assert.equal(trip.status, "Full");
+    assert.equal(trip.joinRequests.length, 0);
+  } finally {
+    User.findById = originalUserFindById;
+    Trip.findById = originalTripFindById;
+  }
+});
+
 test("admin approval excuses a no-show and restores an eligible traveler", async () => {
   const originals = {
     startSession: mongoose.startSession,

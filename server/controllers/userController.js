@@ -1,5 +1,4 @@
 const User = require("../models/userSchme");
-const bcrypt = require("bcryptjs");
 const { asyncHandler } = require("../middleware/errorMiddleware");
 const {
   registerUser,
@@ -29,50 +28,6 @@ const getProfile = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to load your profile.",
-    });
-  }
-};
-
-const updateProfile = async (req, res) => {
-  try {
-    const { fullName, email } = req.body;
-
-    if (!fullName && !email) {
-      return res.status(400).json({
-        success: false,
-        message: "Provide at least one field to update.",
-      });
-    }
-
-    const user = await User.findById(requestUserId(req));
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found.",
-      });
-    }
-
-    if (fullName) user.fullName = fullName;
-    if (email) user.email = email;
-
-    await user.save();
-
-    return res.status(200).json({
-      success: true,
-      message: "Profile updated successfully.",
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-      },
-    });
-  } catch (error) {
-    console.error("Unable to update profile:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Unable to update your profile.",
     });
   }
 };
@@ -141,6 +96,12 @@ const applyOrganizer = asyncHandler(async (req, res) => {
       message: "Documents must be PDF or image files with valid file data.",
     });
   }
+  if (documents.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Upload an identity document to apply as an organizer.",
+    });
+  }
   if (documents.length > 5 || documents.reduce((total, document) => total + document.url.length, 0) > 7 * 1024 * 1024) {
     return res.status(400).json({
       success: false,
@@ -188,7 +149,6 @@ module.exports = {
   loginUser,
   logoutUser,
   getProfile,
-  updateProfile,
   deleteAccount,
   applyOrganizer,
 };

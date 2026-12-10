@@ -11,6 +11,7 @@ import {
     FiUsers,
     FiMapPin,
 } from "react-icons/fi";
+import SafeImage from "../../components/common/SafeImage";
 
 export default function Register() {
     const navigate = useNavigate();
@@ -74,7 +75,7 @@ export default function Register() {
                     LEFT SIDE — Full-bleed Image with Soft Teal Wash
                 ========================================================= */}
                 <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#006f68] via-[#005c56] to-[#1a2e2b] p-10 md:flex">
-                    <img
+                    <SafeImage
                         src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=85"
                         alt=""
                         aria-hidden="true"

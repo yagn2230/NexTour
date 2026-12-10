@@ -1,6 +1,7 @@
 const express = require("express");
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
 const authMiddleware = require("../middleware/authMiddleware");
+const { handleValidationResult } = require("../middleware/validationMiddleware");
 const {
   profileImageUpload,
   validateUploadedContent,
@@ -12,46 +13,23 @@ const {
   updateProfile,
   updateProfileImage,
   deleteProfileImage,
-  getUpcomingTrips,
-  getCompletedTrips,
-  getJoinedTrips,
   getWishlist,
   addWishlistItem,
   removeWishlistItem,
-  getFavoriteDestinations,
-  getTravelHistory,
   markNotificationRead,
   deleteNotification,
   changePassword,
 } = require("../controllers/profileController");
 
 const router = express.Router();
-const validate = (rules) => [
-  ...rules,
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed.",
-        errors: errors.array().map((error) => ({ field: error.path, message: error.msg })),
-      });
-    }
-    next();
-  },
-];
+const validate = (rules) => [...rules, handleValidationResult];
 
 router.get("/me", authMiddleware, getMyProfile);
-router.get("/upcoming-trips", authMiddleware, getUpcomingTrips);
-router.get("/completed-trips", authMiddleware, getCompletedTrips);
-router.get("/joined-trips", authMiddleware, getJoinedTrips);
 router.get("/wishlist", authMiddleware, getWishlist);
 router.post("/wishlist", authMiddleware, addWishlistItem);
 router.post("/wishlist/:tripId", authMiddleware, addWishlistItem);
 router.delete("/wishlist", authMiddleware, removeWishlistItem);
 router.delete("/wishlist/:tripId", authMiddleware, removeWishlistItem);
-router.get("/favorite-destinations", authMiddleware, getFavoriteDestinations);
-router.get("/travel-history", authMiddleware, getTravelHistory);
 router.patch("/notifications/:notificationId/read", authMiddleware, markNotificationRead);
 router.delete("/notifications/:notificationId", authMiddleware, deleteNotification);
 router.patch(

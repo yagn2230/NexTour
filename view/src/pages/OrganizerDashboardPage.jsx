@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   FiBell,
@@ -19,7 +19,7 @@ import {
   FiUsers,
 } from "react-icons/fi";
 import RupeeIcon from "../components/RupeeIcon";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import ChatPage from "./ChatPage";
 import CreateTrip from "./CreateTrip";
@@ -27,13 +27,16 @@ import { useAuth } from "../hooks/useAuth";
 import { organizerService } from "../services/organizerService";
 import { paymentService } from "../services/paymentService";
 import { reportService } from "../services/reportService";
-import { platformService } from "../services/platformService";
 import { tripService } from "../services/tripService";
 import { API_BASE_URL } from "../utils/api";
 import { formatCurrency } from "../utils/formatters";
 import { isVerifiedOrganizer } from "../utils/organizerAccess";
+import TripForm from "../components/trip/TripForm";
 import DashboardSkeleton from "../components/common/DashboardSkeleton";
 import ProfileSkeleton from "../components/common/ProfileSkeleton";
+import SafeImage from "../components/common/SafeImage";
+import OrganizerTripDetailsModal from "../components/organizer/OrganizerTripDetailsModal";
+import { getTripFromResponse } from "../utils/adminTrips";
 
 const ProfilePage = lazy(() => import("./Profile/ProfilePage"));
 
@@ -65,7 +68,6 @@ const displayDate = (value, options = { month: "short", day: "numeric", year: "n
 const locationLabel = (trip) => [trip.city || trip.destination, trip.state, trip.country].filter(Boolean).join(", ");
 const tripMembers = (trip) => (trip.members || []).filter((member) => member.role === "TripMate");
 const tripRevenue = (trip) => tripMembers(trip).length * Number(trip.pricePerPerson || 0);
-const tripTransportations = ["Car", "Bus", "Train", "Flight", "Bike", "Other"];
 
 const workspaceItems = [
   { label: "Dashboard", section: "dashboard-overview", to: "/organizer/dashboard#dashboard-overview", path: "/organizer/dashboard", hash: "#dashboard-overview", Icon: FiClipboard },
@@ -318,7 +320,7 @@ function DashboardOverview({ stats, trips }) {
         <MetricCard label="Completed trips" value={stats.completedTrips ?? 0} note="Trips completed to date" Icon={FiClipboard} />
         <MetricCard label="Accepted members" value={stats.totalMembers ?? 0} note="Trip Mates across your trips" Icon={FiUsers} />
         <MetricCard label="Pending requests" value={stats.pending ?? 0} note="Review requests and respond to travelers" Icon={FiMessageSquare} />
-        <MetricCard label="Payments marked paid" value={formatCurrency(Number(stats.collectedRevenue || 0))} note="Demo amounts are simulated; cash is confirmed by the organizer" Icon={RupeeIcon} />
+        <MetricCard label="Payments marked paid" value={formatCurrency(Number(stats.collectedRevenue || 0))} note="Cash payments are confirmed by the organizer" Icon={RupeeIcon} />
         <MetricCard label="Estimated revenue" value={formatCurrency(Number(stats.totalRevenue || 0))} note="Based on accepted members and per-person pricing" Icon={RupeeIcon} />
         <MetricCard label="Average rating" value={Number(stats.averageRating || 0).toFixed(1)} note={`${stats.reviewsCount || 0} traveler reviews`} Icon={FiStar} />
       </div>
@@ -383,12 +385,12 @@ function RevenueAnalytics() {
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal-700">Revenue analytics</p>
         <h2 className="mt-1 text-xl font-black text-slate-900">Collected payment trends</h2>
-        <p className="mt-1 text-sm text-slate-600">Based on successful demo and organizer-confirmed cash payments, not trip price estimates.</p>
+        <p className="mt-1 text-sm text-slate-600">Based on organizer-confirmed cash payments, not trip price estimates.</p>
       </header>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Total collected" value={formatCurrency(Number(totals.totalRevenue || 0))} note="All payments recorded as paid" Icon={RupeeIcon} />
         <MetricCard label="Completed payments" value={totals.completedPayments || 0} note="Successful payment records" Icon={FiClipboard} />
-        <MetricCard label="Pending payments" value={`${totals.pendingPayments || 0} · ${formatCurrency(Number(totals.pendingAmount || 0))}`} note="Awaiting demo or cash completion" Icon={FiCalendar} />
+        <MetricCard label="Pending payments" value={`${totals.pendingPayments || 0} · ${formatCurrency(Number(totals.pendingAmount || 0))}`} note="Awaiting cash confirmation" Icon={FiCalendar} />
         <MetricCard label="Revenue growth" value={growthLabel} note={`${labels[period]} vs the previous equivalent period`} Icon={FiStar} />
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -515,17 +517,16 @@ function TripCalendar({ trips }) {
   );
 }
 
-function TripManagement({ trips, onEdit, onDelete, onSetStatus, onNavigate, statusBusyId }) {
-  const navigate = useNavigate();
+function TripManagement({ trips, onEdit, onDelete, onSetStatus, onNavigate, onViewDetails, statusBusyId }) {
   const todayKey = dateKey(new Date());
   const openTripDetails = (event, trip) => {
     if (event.target.closest("a, button")) return;
-    navigate(`/explore/${trip._id}`);
+    onViewDetails(trip);
   };
   const handleCardKeyDown = (event, trip) => {
     if (event.target !== event.currentTarget || event.key !== "Enter") return;
     event.preventDefault();
-    navigate(`/explore/${trip._id}`);
+    onViewDetails(trip);
   };
   return (
     <section id="dashboard-trips" className="scroll-mt-24 space-y-4">
@@ -558,7 +559,7 @@ function TripManagement({ trips, onEdit, onDelete, onSetStatus, onNavigate, stat
                 className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
               >
                 <div className="relative h-40 bg-gradient-to-br from-teal-50 to-slate-100">
-                  {imageUrl(trip.coverImage) && <img src={imageUrl(trip.coverImage)} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                  {imageUrl(trip.coverImage) && <SafeImage src={imageUrl(trip.coverImage)} alt="" className="h-full w-full object-cover" loading="lazy" />}
                   <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-700">{status}</span>
                 </div>
                 <div className="space-y-3 p-4">
@@ -595,7 +596,7 @@ function TripManagement({ trips, onEdit, onDelete, onSetStatus, onNavigate, stat
                     <p className="col-span-2 text-xs text-slate-500">Budget per person uses the trip budget ÷ maximum members ({maxMembers || 0}, including organizer). {Math.max(0, Number(trip.maxMembers || 0) - Number(trip.currentMembers || 0))} remaining seats.</p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    {trip.approvalStatus === "Approved" && <Link to={`/explore/${trip._id}`} className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-bold text-slate-700 hover:bg-slate-50">View</Link>}
+                    <button type="button" onClick={() => onViewDetails(trip)} className="rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-bold text-slate-700 hover:bg-slate-50">View details</button>
                     {trip.approvalStatus === "Approved" && ["Open", "Full"].includes(trip.status) && dateKey(trip.startDate) && dateKey(trip.startDate) <= todayKey && (
                       <button type="button" disabled={statusBusyId === trip._id} onClick={() => onSetStatus(trip, "Ongoing")} className="rounded-lg bg-teal-50 px-3 py-2 text-xs font-bold text-teal-900 hover:bg-teal-100 disabled:opacity-50">{statusBusyId === trip._id ? "Updating…" : "Mark ongoing"}</button>
                     )}
@@ -645,7 +646,7 @@ function MemberOverview({ trips, bookings, onRemove, onNavigate }) {
           {members.map(({ member, trip, booking }, index) => {
             const user = member.user;
             return <li key={`${trip._id}-${user._id || index}`} className="flex items-center gap-3 py-3">
-              {imageUrl(user.profileImage) ? <img src={imageUrl(user.profileImage)} alt="" className="h-10 w-10 rounded-full object-cover" loading="lazy" /> : <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-teal-50 font-bold text-teal-800">{(user.fullName || "T").slice(0, 1).toUpperCase()}</span>}
+              {imageUrl(user.profileImage) ? <SafeImage src={imageUrl(user.profileImage)} alt="" className="h-10 w-10 rounded-full object-cover" loading="lazy" /> : <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-teal-50 font-bold text-teal-800">{(user.fullName || "T").slice(0, 1).toUpperCase()}</span>}
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-800">{user.fullName || user.username || "Traveler"}</span><span className="block truncate text-xs text-slate-500">{user.email || "Email not provided"}{user.phone ? ` · ${user.phone}` : ""}</span><span className="block truncate text-xs text-slate-500">{trip.title} · joined {displayDate(member.joinedAt, { month: "short", day: "numeric", year: "numeric" })}</span><span className="block truncate text-xs text-slate-500">Booking: {booking?.bookingStatus || "No booking record"} · Payment: {booking?.paymentStatus || "—"}</span></span>
               <div className="flex shrink-0 flex-col gap-1">
                 <Link to={`/travelers/${user.username || user._id}`} className="text-xs font-bold text-teal-800 hover:underline">View profile</Link>
@@ -674,7 +675,7 @@ function AllBookings({ bookings, onNavigate, onMarkAttendance, attendanceBusyId,
           {bookings.map((booking) => (
             <article key={booking._id} className="flex flex-wrap items-center gap-3 py-4">
               {imageUrl(booking.traveler?.profileImage)
-                ? <img src={imageUrl(booking.traveler.profileImage)} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
+                ? <SafeImage src={imageUrl(booking.traveler.profileImage)} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
                 : <span className="grid h-11 w-11 place-items-center rounded-full bg-teal-50 font-bold text-teal-800">{(booking.traveler?.fullName || "T").slice(0, 1).toUpperCase()}</span>}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-slate-900">{booking.traveler?.fullName || booking.traveler?.username || "Traveler"}</p>
@@ -808,7 +809,7 @@ function JoinRequestManagement({ trips, onChanged }) {
           {visibleDetail.requests.map((request) => (
             <article key={request.id} className="flex flex-wrap items-start gap-3 py-4 first:pt-1 last:pb-1">
               {imageUrl(request.applicant?.profileImage)
-                ? <img src={imageUrl(request.applicant.profileImage)} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
+                ? <SafeImage src={imageUrl(request.applicant.profileImage)} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
                 : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-teal-50 font-bold text-teal-800">{(request.applicant?.name || "T").slice(0, 1).toUpperCase()}</span>}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -898,7 +899,7 @@ function PaymentManagement({ bookings, stats, loading, error, onChanged }) {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal-700">Booking management</p>
           <h2 className="mt-1 text-xl font-black text-slate-900">Bookings and payments</h2>
-          <p className="mt-1 text-xs text-slate-500">Demo payments are simulated for development only; confirm cash after receiving it.</p>
+          <p className="mt-1 text-xs text-slate-500">Confirm cash only after receiving the payment.</p>
         </div>
         <div className="flex gap-4 text-sm">
           <p><span className="block text-xs text-slate-500">Marked paid</span><strong className="text-emerald-800">{formatCurrency(Number(stats.paidRevenue || 0))}</strong></p>
@@ -961,35 +962,18 @@ export default function OrganizerDashboardPage() {
   const [bookings, setBookings] = useState([]);
   const [paymentStats, setPaymentStats] = useState({});
   const [stats, setStats] = useState(null);
-  const [tripCategories, setTripCategories] = useState([]);
-  const [tripCategoriesError, setTripCategoriesError] = useState("");
-  const [tripCategoriesReloadKey, setTripCategoriesReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [editingTrip, setEditingTrip] = useState(null);
-  const [editForm, setEditForm] = useState(null);
+  const [viewingTrip, setViewingTrip] = useState(null);
+  const [loadingEditTrip, setLoadingEditTrip] = useState(false);
+  const [editTripLoadError, setEditTripLoadError] = useState("");
   const [pendingAction, setPendingAction] = useState(null);
   const [savingAction, setSavingAction] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState("");
   const [attendanceBusyId, setAttendanceBusyId] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    platformService.getSettings()
-      .then((response) => {
-        const categories = response.data?.tripCategories;
-        if (!Array.isArray(categories) || !categories.length) throw new Error("The server returned an invalid trip categories list.");
-        if (active) {
-          setTripCategories(categories);
-          setTripCategoriesError("");
-        }
-      })
-      .catch((settingsError) => {
-        if (active) setTripCategoriesError(settingsError.message || "Unable to load current trip categories.");
-      });
-    return () => { active = false; };
-  }, [tripCategoriesReloadKey]);
+  const editLoadRequest = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -1015,28 +999,33 @@ export default function OrganizerDashboardPage() {
   }, [reloadKey]);
 
   const dashboardStats = stats || {};
-  const retryTripCategories = () => {
-    setTripCategories([]);
-    setTripCategoriesError("");
-    setTripCategoriesReloadKey((key) => key + 1);
-  };
-  const startEditingTrip = (trip) => {
+  const startEditingTrip = async (trip) => {
+    const requestId = editLoadRequest.current + 1;
+    editLoadRequest.current = requestId;
     setError("");
     setEditingTrip(trip);
-    setEditForm({
-      title: trip.title || "",
-      description: trip.description || "",
-      city: trip.city || trip.destination || "",
-      state: trip.state || "",
-      country: trip.country || "",
-      startDate: dateKey(trip.startDate),
-      endDate: dateKey(trip.endDate),
-      totalBudget: trip.totalBudget ?? "",
-      pricePerPerson: trip.pricePerPerson ?? "",
-      maxMembers: trip.maxMembers ?? 1,
-      category: trip.category || "",
-      transportation: trip.transportation || "Other",
-    });
+    setLoadingEditTrip(true);
+    setEditTripLoadError("");
+    try {
+      const response = await tripService.getEditableTripById(trip._id || trip.id);
+      const fullTrip = getTripFromResponse(response);
+      if (!fullTrip || typeof fullTrip !== "object" || Array.isArray(fullTrip)) {
+        throw new Error("The server returned incomplete trip details.");
+      }
+      if (editLoadRequest.current === requestId) setEditingTrip(fullTrip);
+    } catch (loadError) {
+      if (editLoadRequest.current === requestId) {
+        setEditTripLoadError(loadError.message || "Unable to load the full trip for editing.");
+      }
+    } finally {
+      if (editLoadRequest.current === requestId) setLoadingEditTrip(false);
+    }
+  };
+  const closeEditingTrip = () => {
+    editLoadRequest.current += 1;
+    setEditingTrip(null);
+    setLoadingEditTrip(false);
+    setEditTripLoadError("");
   };
   const refreshDashboard = () => {
     setLoading(true);
@@ -1079,64 +1068,6 @@ export default function OrganizerDashboardPage() {
       setError(statusError.message || "Unable to update this trip status.");
     } finally {
       setStatusBusyId("");
-    }
-  };
-  const saveTrip = async (event) => {
-    event.preventDefault();
-    if (!editingTrip || !editForm) return;
-    const pricePerPerson = editForm.pricePerPerson === "" ? null : Number(editForm.pricePerPerson);
-    const totalBudget = Number(editForm.totalBudget);
-    const maxMembers = Number(editForm.maxMembers);
-    if (!editForm.title.trim() || !editForm.city.trim() || !editForm.state.trim() || !editForm.country.trim()) {
-      setError("Enter a trip title and complete destination.");
-      return;
-    }
-    if (!editForm.category) {
-      setError(tripCategoriesError || "Choose a trip category.");
-      return;
-    }
-    if (!editForm.startDate || !editForm.endDate || editForm.endDate < editForm.startDate) {
-      setError("Choose valid trip dates. The end date cannot be before the start date.");
-      return;
-    }
-    if (
-      editForm.totalBudget === ""
-      || !Number.isFinite(totalBudget)
-      || totalBudget < 0
-      || (pricePerPerson !== null && (!Number.isFinite(pricePerPerson) || pricePerPerson < 0))
-    ) {
-      setError("Budget and price per person must be valid non-negative amounts.");
-      return;
-    }
-    if (!Number.isInteger(maxMembers) || maxMembers < Number(editingTrip.currentMembers || 1)) {
-      setError(`Maximum members must be a whole number and cannot be lower than the current group size (${editingTrip.currentMembers || 1}).`);
-      return;
-    }
-    setSavingAction(true);
-    setError("");
-    try {
-      await tripService.updateTrip(editingTrip._id, {
-        title: editForm.title.trim(),
-        description: editForm.description.trim(),
-        city: editForm.city.trim(),
-        destination: editForm.city.trim(),
-        state: editForm.state.trim(),
-        country: editForm.country.trim(),
-        startDate: editForm.startDate,
-        endDate: editForm.endDate,
-        totalBudget,
-        ...(pricePerPerson === null ? {} : { pricePerPerson }),
-        maxMembers,
-        category: editForm.category,
-        transportation: editForm.transportation,
-      });
-      setEditingTrip(null);
-      setEditForm(null);
-      refreshDashboard();
-    } catch (saveError) {
-      setError(saveError.message || "Unable to update this trip.");
-    } finally {
-      setSavingAction(false);
     }
   };
   const confirmDashboardAction = async () => {
@@ -1182,7 +1113,7 @@ export default function OrganizerDashboardPage() {
             {needsDashboardData && !loading && !error && (
               <div id="organizer-dashboard-panel" role="tabpanel" aria-label={sectionLabels[activeTab]} tabIndex={0}>
                 {activeTab === "dashboard-overview" && <DashboardOverview stats={dashboardStats} trips={trips} />}
-                {activeTab === "dashboard-trips" && <TripManagement trips={trips} onEdit={startEditingTrip} onDelete={(trip) => setPendingAction({ kind: "delete-trip", trip })} onSetStatus={updateTripStatus} onNavigate={setActiveTab} statusBusyId={statusBusyId} />}
+                {activeTab === "dashboard-trips" && <TripManagement trips={trips} onEdit={startEditingTrip} onDelete={(trip) => setPendingAction({ kind: "delete-trip", trip })} onSetStatus={updateTripStatus} onNavigate={setActiveTab} onViewDetails={setViewingTrip} statusBusyId={statusBusyId} />}
                 {activeTab === "dashboard-requests" && <JoinRequestManagement trips={trips} onChanged={refreshDashboard} />}
                 {activeTab === "dashboard-payments" && <PaymentManagement bookings={bookings} stats={paymentStats} loading={loading} error={error} onChanged={refreshDashboard} />}
                 {activeTab === "dashboard-chats" && (
@@ -1216,28 +1147,52 @@ export default function OrganizerDashboardPage() {
           </main>
         </div>
       </div>
-      {editingTrip && editForm && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && !savingAction && setEditingTrip(null)}>
-          <form role="dialog" aria-modal="true" aria-labelledby="edit-dashboard-trip-title" onSubmit={saveTrip} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-            <p className="text-xs font-bold uppercase tracking-wide text-teal-700">Trip management</p><h2 id="edit-dashboard-trip-title" className="mt-1 text-xl font-black text-slate-900">Edit {editingTrip.title}</h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Trip title<input required maxLength={150} value={editForm.title} onChange={(event) => setEditForm((current) => ({ ...current, title: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Description<textarea rows={3} maxLength={3000} value={editForm.description} onChange={(event) => setEditForm((current) => ({ ...current, description: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">City<input required value={editForm.city} onChange={(event) => setEditForm((current) => ({ ...current, city: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">State / region<input required value={editForm.state} onChange={(event) => setEditForm((current) => ({ ...current, state: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">Country<input required value={editForm.country} onChange={(event) => setEditForm((current) => ({ ...current, country: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <div><label className="text-sm font-semibold text-slate-700">Trip category<select value={editForm.category} onChange={(event) => setEditForm((current) => ({ ...current, category: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-teal-700">{!editForm.category && <option value="" disabled>{tripCategories.length ? "Select a category" : tripCategoriesError ? "No categories available" : "Loading categories…"}</option>}{editForm.category && !tripCategories.includes(editForm.category) && <option value={editForm.category}>{editForm.category}</option>}{tripCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>{tripCategoriesError && <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal text-amber-700"><span>{tripCategoriesError}</span><button type="button" onClick={retryTripCategories} className="font-bold underline">Try again</button></p>}</div>
-              <label className="text-sm font-semibold text-slate-700">Transportation<select value={editForm.transportation} onChange={(event) => setEditForm((current) => ({ ...current, transportation: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal outline-none focus:border-teal-700">{tripTransportations.map((transportation) => <option key={transportation} value={transportation}>{transportation}</option>)}</select></label>
-              <label className="text-sm font-semibold text-slate-700">Start date<input type="date" required value={editForm.startDate} onChange={(event) => setEditForm((current) => ({ ...current, startDate: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">End date<input type="date" required min={editForm.startDate} value={editForm.endDate} onChange={(event) => setEditForm((current) => ({ ...current, endDate: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">Total trip budget (INR)<input type="number" min="0" step="0.01" required value={editForm.totalBudget} onChange={(event) => setEditForm((current) => ({ ...current, totalBudget: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /></label>
-              <label className="text-sm font-semibold text-slate-700">Price per person (INR)<input type="number" min="0" step="0.01" value={editForm.pricePerPerson} onChange={(event) => setEditForm((current) => ({ ...current, pricePerPerson: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /><span className="mt-1 block text-xs font-normal text-slate-500">Leave blank to keep the current price unchanged.</span></label>
-              <label className="text-sm font-semibold text-slate-700">Maximum members<input type="number" min={editingTrip.currentMembers || 1} step="1" required value={editForm.maxMembers} onChange={(event) => setEditForm((current) => ({ ...current, maxMembers: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-teal-700" /><span className="mt-1 block text-xs font-normal text-slate-500">Includes the organizer; cannot be lower than current members ({editingTrip.currentMembers}).</span></label>
-            </div>
-            {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-            <div className="mt-6 flex justify-end gap-2"><button type="button" disabled={savingAction} onClick={() => setEditingTrip(null)} className="rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100">Cancel</button><button type="submit" disabled={savingAction} className="rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{savingAction ? "Saving…" : "Save changes"}</button></div>
-          </form>
+      {editingTrip && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && !savingAction && !loadingEditTrip && closeEditingTrip()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="edit-dashboard-trip-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
+            <p className="mb-1 text-xs font-bold uppercase tracking-wide text-teal-700">Trip management</p>
+            <h2 id="edit-dashboard-trip-title" className="mb-5 text-xl font-black text-slate-900">Edit {editingTrip.title}</h2>
+            {loadingEditTrip && (
+              <div className="py-10 text-center">
+                <p role="status" className="text-sm text-slate-600">Loading all trip details…</p>
+                <button type="button" onClick={closeEditingTrip} className="mt-4 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+              </div>
+            )}
+            {!loadingEditTrip && editTripLoadError && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                <p>{editTripLoadError}</p>
+                <div className="mt-4 flex justify-end gap-2">
+                  <button type="button" onClick={closeEditingTrip} className="rounded-lg px-3 py-2 font-semibold text-slate-600 hover:bg-white">Cancel</button>
+                  <button type="button" onClick={() => startEditingTrip(editingTrip)} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white hover:bg-red-800">Try again</button>
+                </div>
+              </div>
+            )}
+            {!loadingEditTrip && !editTripLoadError && (
+              <TripForm
+                key={editingTrip._id}
+                trip={editingTrip}
+                onCancel={closeEditingTrip}
+                onSubmittingChange={setSavingAction}
+                onImageUploadingChange={setSavingAction}
+                onUpdated={() => {
+                  closeEditingTrip();
+                  refreshDashboard();
+                }}
+              />
+            )}
+          </div>
         </div>
+      )}
+      {viewingTrip && (
+        <OrganizerTripDetailsModal
+          key={viewingTrip._id || viewingTrip.id}
+          trip={viewingTrip}
+          onClose={() => setViewingTrip(null)}
+          onEdit={(tripToEdit) => {
+            setViewingTrip(null);
+            startEditingTrip(tripToEdit);
+          }}
+        />
       )}
       {pendingAction && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && !savingAction && setPendingAction(null)}>

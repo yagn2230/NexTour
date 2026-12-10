@@ -160,7 +160,8 @@ export default function OrganizerApplication() {
     if (!form.motivation.trim()) nextErrors.motivation = "Tell us why you want to become an organizer.";
     if (!form.strengths.trim()) nextErrors.strengths = "Describe what makes you a good organizer.";
     if (!form.unexpectedSituations.trim()) nextErrors.unexpectedSituations = "Explain how you would handle unexpected situations.";
-    if (identityFile && !form.identityDocumentType) nextErrors.identityDocumentType = "Choose the identity document type.";
+    if (!identityFile) nextErrors.identityFile = errors.identityFile || "Upload an identity document.";
+    if (!form.identityDocumentType) nextErrors.identityDocumentType = "Choose the identity document type.";
     if (form.identityDocumentType === "Other Government-Issued ID" && !form.otherIdentityDocumentName.trim()) {
       nextErrors.otherIdentityDocumentName = "Enter the name of the other identity document.";
     }
@@ -329,10 +330,10 @@ export default function OrganizerApplication() {
               </fieldset>
 
               <fieldset className="space-y-5 px-5 py-7 sm:px-8">
-                <legend className="text-lg font-black text-slate-900">4. Supporting document — Identity proof <span className="text-sm font-medium text-slate-500">(optional)</span></legend>
+                <legend className="text-lg font-black text-slate-900">4. Supporting document — Identity proof <span className="text-red-600">*</span></legend>
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
                   <div className="grid gap-5 md:grid-cols-2">
-                    <Field label="Identity document type" error={errors.identityDocumentType}>
+                    <Field label="Identity document type" error={errors.identityDocumentType} required>
                       <select value={form.identityDocumentType} onChange={(event) => updateField("identityDocumentType", event.target.value)} className={inputClass(errors.identityDocumentType)}>
                         <option value="">Select document type</option>
                         {IDENTITY_TYPES.map((item) => <option key={item} value={item}>{item}</option>)}
@@ -345,12 +346,12 @@ export default function OrganizerApplication() {
                     )}
                   </div>
                   <label className="mt-5 block">
-                    <span className="text-sm font-bold text-slate-700">Upload identity document</span>
+                    <span className="text-sm font-bold text-slate-700">Upload identity document <span className="text-red-600">*</span></span>
                     <span className="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 text-sm text-slate-600 transition hover:border-[#00796B] hover:text-[#00796B]">
                       <FiUploadCloud size={20} />
                       <span>{identityFile ? "Choose a different file" : "Choose PDF, JPG, or PNG"}</span>
                     </span>
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={updateIdentityFile} className="sr-only" />
+                    <input type="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={updateIdentityFile} className="sr-only" />
                   </label>
                   <p className="mt-2 text-xs text-slate-500">Maximum file size: 5 MB. Identity documents are sensitive and should be used only for verification.</p>
                   {errors.identityFile && <p className="mt-2 text-xs font-semibold text-red-700">{errors.identityFile}</p>}

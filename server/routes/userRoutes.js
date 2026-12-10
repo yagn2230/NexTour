@@ -1,33 +1,20 @@
 const express = require("express");
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
 const router = express.Router();
+const { handleValidationResult } = require("../middleware/validationMiddleware");
 
 const {
   registerUser,
   loginUser,
   logoutUser,
   getProfile,
-  updateProfile,
   deleteAccount,
   applyOrganizer,
 } = require("../controllers/userController");
 
 const { isAuthenticated } = require("../middleware/authMiddleware");
 
-const validateAuthInput = (rules) => [
-  ...rules,
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed.",
-        errors: errors.array().map(({ path, msg }) => ({ field: path, message: msg })),
-      });
-    }
-    next();
-  },
-];
+const validateAuthInput = (rules) => [...rules, handleValidationResult];
 
 router.post(
   "/register",
@@ -58,9 +45,6 @@ router.get("/logout", logoutUser);
 
 // Get Logged In User Profile
 router.get("/profile", isAuthenticated, getProfile);
-
-// Update Profile
-router.put("/profile/update", isAuthenticated, updateProfile);
 
 router.post("/apply-organizer", isAuthenticated, applyOrganizer);
 

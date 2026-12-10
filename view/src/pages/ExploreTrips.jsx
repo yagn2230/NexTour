@@ -7,6 +7,7 @@ import { profileService } from "../services/profileService";
 import { platformService } from "../services/platformService";
 import { tripService } from "../services/tripService";
 import TripSkeleton from "../components/common/TripSkeleton";
+import { calculateTripCostPerPerson } from "../utils/formatters";
 const regions = ["Africa", "Asia", "Europe", "Americas", "Oceania"];
 const transportations = ["Car", "Bus", "Train", "Flight", "Bike", "Other"];
 const filterKeys = [
@@ -189,10 +190,18 @@ export default function ExploreTrips() {
         sorted.sort((a, b) => dateValue(a.startDate) - dateValue(b.startDate));
         break;
       case "budget-low":
-        sorted.sort((a, b) => Number(a.totalBudget ?? Infinity) - Number(b.totalBudget ?? Infinity));
+        sorted.sort((a, b) => {
+          const first = calculateTripCostPerPerson(a);
+          const second = calculateTripCostPerPerson(b);
+          return (first ?? Number.POSITIVE_INFINITY) - (second ?? Number.POSITIVE_INFINITY);
+        });
         break;
       case "budget-high":
-        sorted.sort((a, b) => Number(b.totalBudget ?? -Infinity) - Number(a.totalBudget ?? -Infinity));
+        sorted.sort((a, b) => {
+          const first = calculateTripCostPerPerson(a);
+          const second = calculateTripCostPerPerson(b);
+          return (second ?? Number.NEGATIVE_INFINITY) - (first ?? Number.NEGATIVE_INFINITY);
+        });
         break;
       case "spots":
         sorted.sort((a, b) => (Number(b.maxMembers) - Number(b.currentMembers)) - (Number(a.maxMembers) - Number(a.currentMembers)));
@@ -301,8 +310,8 @@ export default function ExploreTrips() {
                 <select value={selectedSort} onChange={updateSort} aria-label="Sort trips" className={inputClass}>
                   <option value="newest">Recently added</option>
                   <option value="soonest">Starting soon</option>
-                  <option value="budget-low">Budget: low to high</option>
-                  <option value="budget-high">Budget: high to low</option>
+                  <option value="budget-low">Cost per person: low to high</option>
+                  <option value="budget-high">Cost per person: high to low</option>
                   <option value="spots">Most available spots</option>
                 </select>
               </label>

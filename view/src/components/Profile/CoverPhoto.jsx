@@ -1,11 +1,12 @@
 import { useRef } from "react";
 import { FiCamera } from "react-icons/fi";
+import SafeImage from "../common/SafeImage";
 
 export default function CoverPhoto({ src, editable = false, onEdit, uploading = false }) {
   const fileInput = useRef(null);
   return (
     <div className="group relative h-48 overflow-hidden bg-[#f1f8f7] sm:h-64 lg:h-72">
-      {src && <img src={src} alt="Profile cover" className="h-full w-full object-cover" />}
+      <SafeImage src={src} alt="Profile cover" className="h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/10" />
       {editable && (
         <>

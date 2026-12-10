@@ -5,8 +5,13 @@ const BookingPayment = require("../models/BookingPayment");
 const ChatConversation = require("../models/ChatConversation");
 const withTransaction = require("../services/withTransaction");
 const { asyncHandler } = require("../middleware/errorMiddleware");
-const { isDemoPaymentsEnabled } = require("../services/paymentMode");
 const { calculateTravelerReliability } = require("../utils/travelerReliability");
+const {
+  acceptedEmailTemplate,
+  rejectedEmailTemplate,
+  sendJoinRequestEmail,
+  formatDestination,
+} = require("../services/emailService");
 
 const addRequestNotification = async (userId, notification, session) => {
   await User.updateOne(
@@ -47,13 +52,22 @@ const createTripRequest = asyncHandler(async (req, res) => {
   if (trip.organizer.toString() === userId) {
     return res.status(400).json({ success: false, message: "You cannot request to join your own trip." });
   }
+  if (trip.currentMembers >= trip.maxMembers) {
+    if (!["Ongoing", "Completed", "Cancelled"].includes(trip.status)) {
+      trip.status = "Full";
+      await trip.save();
+    }
+    return res.status(409).json({
+      success: false,
+      message: "This trip is full. No more seats are available.",
+    });
+  }
+  if (trip.status === "Full") {
+    trip.status = "Open";
+    await trip.save();
+  }
   if (trip.approvalStatus !== "Approved" || trip.status !== "Open" || !trip.isPublic) {
     return res.status(403).json({ success: false, message: "This trip is not accepting join requests." });
-  }
-  if (trip.currentMembers >= trip.maxMembers) {
-    trip.status = "Full";
-    await trip.save();
-    return res.status(409).json({ success: false, message: "This trip is full and cannot accept join requests." });
   }
   if (trip.members.some((member) => member.user.toString() === userId)) {
     return res.status(409).json({ success: false, message: "You have already joined this trip." });
@@ -190,7 +204,7 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
         message: "Set a per-person price before accepting a traveler.",
       });
     }
-    const applicant = await User.findById(request.user).select("_id noShowRestrictedUntil");
+    const applicant = await User.findById(request.user).select("_id fullName email noShowRestrictedUntil");
     if (!applicant) {
       return res.status(404).json({ success: false, message: "Applicant account not found." });
     }
@@ -236,19 +250,15 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
 
       const amount = Number(trip.pricePerPerson);
       const requiresPayment = amount > 0;
-      const paymentMethod = requiresPayment
-        ? (isDemoPaymentsEnabled() ? "Demo" : "Cash")
-        : "Free";
-      const paymentStatus = requiresPayment ? "Pending" : "Not Required";
+      const paymentMethod = requiresPayment ? "Cash" : "Free";
+      const paymentStatus = requiresPayment ? "Cash Payment Pending" : "Not Required";
       const bookingStatus = requiresPayment ? "Accepted" : "Confirmed";
       const paymentTransaction = requiresPayment ? [{
-        status: "Pending",
+        status: "Cash Payment Pending",
         amount,
         actor: userId,
         createdAt: now,
-        note: paymentMethod === "Demo"
-          ? "Booking accepted; complete the development demo checkout to confirm."
-          : "Booking accepted; cash payment must be confirmed by the organizer.",
+        note: "Booking accepted; cash payment must be confirmed by the organizer.",
       }] : [];
       if (existingBooking) {
         existingBooking.joinRequest = request._id;
@@ -257,11 +267,6 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
         existingBooking.bookingStatus = bookingStatus;
         existingBooking.amount = amount;
         existingBooking.paidAt = null;
-        existingBooking.razorpayOrderId = "";
-        existingBooking.razorpayPaymentId = "";
-        existingBooking.razorpayRefundId = "";
-        existingBooking.razorpayRefundPending = false;
-        existingBooking.razorpayRefundStartedAt = null;
         existingBooking.attendanceStatus = "Unmarked";
         existingBooking.attendanceMarkedAt = null;
         existingBooking.attendanceMarkedBy = null;
@@ -332,9 +337,7 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
         type: "trip-request-accepted",
         title: "Trip request accepted",
         detail: requiresPayment
-          ? paymentMethod === "Demo"
-            ? `Your request to join ${trip.title} was accepted. Complete the demo payment from My Bookings to confirm your place.`
-            : `Your request to join ${trip.title} was accepted. Pay the organizer in cash and wait for confirmation.`
+          ? `Your request to join ${trip.title} was accepted. Pay the organizer in cash and wait for confirmation.`
           : `Your request to join ${trip.title} was accepted. This trip is free, so your booking is confirmed.`,
         relatedTrip: trip._id,
       }, session);
@@ -356,6 +359,7 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
     }
     updatedTrip = acceptance.trip;
   } else {
+    const rejectionStatus = ["Declined", "Rejected"].includes(decision) ? "Rejected" : decision;
     updatedTrip = await Trip.findOneAndUpdate(
       {
         _id: trip._id,
@@ -363,7 +367,7 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
       },
       {
         $set: {
-          "joinRequests.$.status": decision,
+          "joinRequests.$.status": rejectionStatus,
           "joinRequests.$.respondedAt": now,
         },
       },
@@ -378,6 +382,28 @@ const respondToTripRequest = (decision) => asyncHandler(async (req, res) => {
       detail: `Your request to join ${trip.title} was declined.`,
       relatedTrip: trip._id,
     });
+  }
+  if (decision === "Accepted" || decision === "Declined" || decision === "Rejected") {
+    if (mongoose.connection.readyState === 1) {
+      try {
+        const applicant = await User.findById(request.user).select("fullName email");
+        if (applicant?.email) {
+          const organizer = await User.findById(trip.organizer).select("fullName");
+          const templateData = {
+            userName: applicant.fullName || "Traveler",
+            tripName: trip.title,
+            destination: formatDestination(trip),
+            organizerName: organizer?.fullName || "Your trip organizer",
+          };
+          const template = decision === "Accepted"
+            ? acceptedEmailTemplate(templateData)
+            : rejectedEmailTemplate(templateData);
+          await sendJoinRequestEmail(applicant.email, template);
+        }
+      } catch (error) {
+        console.error("Join request status was updated, but email handling failed:", error);
+      }
+    }
   }
   res.json({
     success: true,
@@ -399,5 +425,5 @@ module.exports = {
   acceptTripRequest: respondToTripRequest("Accepted"),
   declineTripRequest: respondToTripRequest("Declined"),
   acceptOrganizerRequest: respondToTripRequest("Accepted"),
-  rejectOrganizerRequest: respondToTripRequest("Declined"),
+  rejectOrganizerRequest: respondToTripRequest("Rejected"),
 };

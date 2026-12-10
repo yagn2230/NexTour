@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { formatCurrency, formatDate } from "../../../utils/formatters";
 import TripItinerary from "./TripItinerary";
 import { getTripId, getTripImage, getTripLocation, getTripOrganizer, getTripStatus, getTripValue } from "../../../utils/adminTrips";
+import SafeImage from "../../common/SafeImage";
 
 export default function TripDetailsModal({ trip, onClose }) {
   if (!trip) return null;
@@ -12,7 +13,7 @@ export default function TripDetailsModal({ trip, onClose }) {
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-gray-950/55 p-4 backdrop-blur-sm" role="presentation">
       <article className="mx-auto my-4 max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="trip-details-title">
-        <div className="relative h-56 bg-gray-100 sm:h-72">{image ? <img src={image} alt="" className="h-full w-full object-cover" /> : null}<button type="button" onClick={onClose} className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow" aria-label="Close trip details"><FiX /></button><span className="absolute bottom-4 left-5 rounded-full bg-white px-3 py-1 text-xs font-bold capitalize text-gray-700">{getTripStatus(trip)}</span></div>
+        <div className="relative h-56 bg-gray-100 sm:h-72"><SafeImage src={image} alt="" className="h-full w-full object-cover" /><button type="button" onClick={onClose} className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-gray-700 shadow" aria-label="Close trip details"><FiX /></button><span className="absolute bottom-4 left-5 rounded-full bg-white px-3 py-1 text-xs font-bold capitalize text-gray-700">{getTripStatus(trip)}</span></div>
         <div className="space-y-6 p-5 sm:p-8">
           <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#00796B]">{getTripValue(trip, ["category", "type"], "Trip")}</p><h2 id="trip-details-title" className="mt-1 text-3xl font-black text-gray-900">{getTripValue(trip, ["title", "name"], "Untitled trip")}</h2><p className="mt-2 flex items-center gap-1.5 text-sm text-gray-500"><FiMapPin />{getTripLocation(trip)}</p></div>
           <div className="grid gap-4 border-y border-gray-100 py-5 sm:grid-cols-2 lg:grid-cols-4">

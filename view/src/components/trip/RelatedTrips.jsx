@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { FiMapPin, FiRefreshCw, FiStar } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { API_BASE_URL } from "../../utils/api";
-import { formatCurrency } from "../../utils/formatters";
+import { formatTripCostPerPerson } from "../../utils/formatters";
 import { tripService } from "../../services/tripService";
+import SafeImage from "../common/SafeImage";
 
 const getImageUrl = (image) => {
   const value = typeof image === "string" ? image : image?.url;
@@ -27,13 +28,12 @@ function RelatedTripCard({ trip }) {
   const destination = [trip.city, trip.state, trip.country]
     .filter((part, index, parts) => part && parts.indexOf(part) === index)
     .join(", ") || trip.destination || "Destination to be announced";
-  const price = trip.pricePerPerson ?? trip.totalBudget;
 
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
       <Link to={`/explore/${trip._id}`} aria-label={`View ${trip.title} details`} className="relative block h-44 bg-slate-100">
         {image ? (
-          <img src={image} alt={trip.title || "Trip destination"} loading="lazy" className="h-full w-full object-cover" />
+          <SafeImage src={image} alt={trip.title || "Trip destination"} loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
           <div className="grid h-full place-items-center text-sm text-slate-500">No trip photo available</div>
         )}
@@ -47,10 +47,10 @@ function RelatedTripCard({ trip }) {
           <span className="inline-flex items-center gap-1"><FiStar className="text-amber-500" />{trip.rating > 0 ? `${Number(trip.rating).toFixed(1)} organizer rating` : "New organizer"}</span>
         </div>
         <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">{trip.description?.trim() || "Discover this trip with fellow travelers."}</p>
-        <p className="mt-3 text-lg font-black text-slate-900">
-          {price == null ? "Price not listed" : formatCurrency(Number(price))}
-          {trip.pricePerPerson != null && <span className="ml-1 text-xs font-semibold text-slate-500">per person</span>}
-        </p>
+        <div className="mt-3">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Cost Per Person</p>
+          <p className="mt-0.5 text-lg font-black text-slate-900">{formatTripCostPerPerson(trip)}</p>
+        </div>
         <Link to={`/explore/${trip._id}`} className="mt-4 block rounded-xl bg-[#006f68] px-4 py-2.5 text-center text-sm font-bold text-white transition hover:bg-[#005c56]">
           View Details
         </Link>

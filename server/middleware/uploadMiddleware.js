@@ -123,6 +123,7 @@ const storedFileUrl = (file) =>
   `/uploads/${path.basename(path.dirname(file.path))}/${path.basename(file.path)}`;
 
 module.exports = {
+  tripImageUpload: imageUpload.single("image"),
   profileImageUpload: imageUpload.fields([
     { name: "image", maxCount: 1 },
     { name: "profileImage", maxCount: 1 },

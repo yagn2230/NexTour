@@ -55,6 +55,8 @@ The organizer profile uses a responsive sidebar and main-content layout:
 - Organizer statistics include trip counts, traveler totals, request counts, average rating, and estimated revenue.
 - Estimated revenue uses accepted Trip Mates multiplied by each trip's per-person price. It is not payment reconciliation.
 
+The organizer dashboard's **My Trips** cards open a trip-details dialog styled like the admin approval view, with status, category, location, organizer, budget, dates, seats, description, selected places, and itinerary. The dialog loads the complete trip record and provides an **Edit trip** action that opens the full trip editor.
+
 The Organizer profile passes mutations back to `ProfilePage.jsx`:
 
 - Profile updates call `profileService.updateProfile()`.

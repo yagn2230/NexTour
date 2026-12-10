@@ -21,6 +21,7 @@ import { toast } from "react-hot-toast";
 import { useTrips } from "../hooks/useTrips";
 import { getPopularTripDestinations } from "../utils/tripDiscovery";
 import DestinationSkeleton from "./common/DestinationSkeleton";
+import SafeImage from "./common/SafeImage";
 
 const destinationPath = (params) => `/explore?${new URLSearchParams(params).toString()}`;
 
@@ -437,7 +438,7 @@ const Navbar = () => {
                 {/* Avatar */}
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#006f68] to-[#00796B] text-[13px] font-bold text-white">
                   {profileImage ? (
-                  <img src={profileImage} alt="" className="h-full w-full rounded-full object-cover" />
+                  <SafeImage src={profileImage} alt="" className="h-full w-full rounded-full object-cover" />
                   ) : userInitials}
                 </span>
 

@@ -1,7 +1,20 @@
 // middleware/validationMiddleware.js
 
+const { validationResult } = require("express-validator");
 const PlatformSettings = require("../models/PlatformSettings");
 const defaultTripCategories = require("../config/defaultTripCategories");
+
+const handleValidationResult = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      success: false,
+      message: "Validation failed.",
+      errors: errors.array().map(({ path, msg }) => ({ field: path, message: msg })),
+    });
+  }
+  next();
+};
 
 const validateTripInput = async (req, res, next) => {
   const {
@@ -225,5 +238,6 @@ const validateTripInput = async (req, res, next) => {
 };
 
 module.exports = {
+  handleValidationResult,
   validateTripInput,
 };

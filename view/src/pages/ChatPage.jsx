@@ -6,6 +6,7 @@ import { useAuth } from "../hooks/useAuth";
 import { chatService } from "../services/chatService";
 import DashboardSkeleton from "../components/common/DashboardSkeleton";
 import Loader from "../components/common/Loader";
+import SafeImage from "../components/common/SafeImage";
 
 const userIdOf = (value) => value?._id?.toString() || value?.id?.toString() || value?.toString() || "";
 
@@ -306,7 +307,7 @@ export default function ChatPage({ embedded = false }) {
                 <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
                   <button type="button" onClick={() => embedded ? setEmbeddedConversationId("") : navigate("/chats")} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden" aria-label="Back to conversations"><FiArrowLeft /></button>
                   {peer?.profileImage
-                    ? <img src={peer.profileImage} alt="" className="h-10 w-10 rounded-full object-cover" />
+                    ? <SafeImage src={peer.profileImage} alt="" className="h-10 w-10 rounded-full object-cover" />
                     : <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-teal-50 font-bold text-teal-800">{(peer?.fullName || peer?.username || "T").slice(0, 1).toUpperCase()}</span>}
                   <div className="min-w-0">
                     <h2 className="truncate font-bold text-slate-900">{activeConversation.trip?.title || "Trip conversation"}</h2>

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { FiMapPin, FiStar, FiCalendar, FiCheckCircle, FiEdit2, FiCamera } from "react-icons/fi";
 import CoverPhoto from "./CoverPhoto";
+import SafeImage from "../common/SafeImage";
 
 export default function ProfileHeader({ user, role, onEdit, onImageUpload, uploadingField = "" }) {
   const avatarInput = useRef(null);
@@ -12,7 +13,7 @@ export default function ProfileHeader({ user, role, onEdit, onImageUpload, uploa
           <div className="flex min-w-0 items-end gap-4">
             <div className="relative">
               <div className="h-24 w-24 rounded-full bg-gradient-to-br from-[#006f68] to-[#00796B] p-1 shadow-[0_8px_20px_rgba(0,111,104,0.25)] sm:h-32 sm:w-32">
-                {user.avatar ? <img src={user.avatar} alt={`Profile photo of ${user.fullName}`} className="h-full w-full rounded-full bg-[#f1f8f7] object-cover" /> : <span className="grid h-full w-full place-items-center rounded-full bg-[#f1f8f7] text-3xl font-black tracking-[-1px] text-[#00796B]">{user.fullName?.slice(0, 1)}</span>}
+                <SafeImage src={user.avatar} alt={`Profile photo of ${user.fullName}`} className="h-full w-full rounded-full bg-[#f1f8f7] object-cover" />
               </div>
               <button type="button" onClick={() => avatarInput.current?.click()} aria-label="Change profile photo" disabled={uploadingField === "profileImage"} className="absolute -bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white bg-[#006f68] px-3 py-2 text-xs font-semibold text-white shadow-[0_4px_12px_rgba(0,111,104,0.18)] transition-all duration-200 hover:-translate-y-[1px] hover:bg-[#005c56] hover:shadow-[0_6px_16px_rgba(0,111,104,0.25)] disabled:cursor-wait disabled:opacity-80"><FiCamera size={14} />{uploadingField === "profileImage" ? "Uploading..." : "Change photo"}</button>
               <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) onImageUpload?.("profileImage", file); event.target.value = ""; }} />

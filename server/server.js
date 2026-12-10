@@ -22,8 +22,10 @@ const reportRoutes = require("./routes/reportRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
 const appealRoutes = require("./routes/appealRoutes");
 const { errorHandler } = require("./middleware/errorMiddleware");
+const { createCorsOptions } = require("./middleware/corsOptions");
 const seedDestinations = require("./services/seedDestinations");
 const { serveProfileImage } = require("./services/profileImageStorage");
+const { serveTripImage } = require("./services/tripImageStorage");
 
 if (!process.env.MONGODB_URI) {
   throw new Error("MONGODB_URI must be configured before starting the server.");
@@ -43,50 +45,15 @@ const app = express();
 
 app.set("trust proxy", 1);
 
-const localOrigins = process.env.NODE_ENV === "production"
-  ? []
-  : [
-      "http://localhost:5173",
-      "http://127.0.0.1:5173",
-      "http://localhost:4173",
-      "http://127.0.0.1:4173",
-    ];
-const configuredOrigins = [
-  ...(process.env.CLIENT_URL || "").split(","),
-  ...(process.env.CORS_ORIGINS || "").split(","),
-].map((origin) => origin.trim()).filter(Boolean);
-const allowedOrigins = [...new Set([...localOrigins, ...configuredOrigins])];
-
 // Middleware
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) {
-        return callback(null, true);
-      }
-
-      if (allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-
-      return callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
-  })
-);
+app.use(cors(createCorsOptions()));
 
 app.use(express.json({
   limit: "10mb",
-  verify: (req, res, buffer) => {
-    if (req.originalUrl.startsWith("/payments/razorpay/webhook")) {
-      req.rawBody = Buffer.from(buffer);
-    }
-  },
 }));
 app.use(express.urlencoded({ extended: true }));
 app.get("/uploads/profiles/:filename", serveProfileImage);
+app.get("/uploads/trips/:filename", serveTripImage);
 app.use(
   "/uploads/profiles",
   express.static(path.join(__dirname, "uploads", "profiles"), {
@@ -130,13 +97,6 @@ app.use("/chat", chatRoutes);
 app.use("/reports", reportRoutes);
 app.use("/settings", settingsRoutes);
 app.use("/appeals", appealRoutes);
-
-// Test route
-app.get("/", (req, res) => {
-  res.json({
-    message: "NexTour API is running",
-  });
-});
 
 app.get("/health", (req, res) => {
   const databaseConnected = mongoose.connection.readyState === 1;

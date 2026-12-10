@@ -9,6 +9,7 @@ import EmptyState from "../components/Profile/Common/EmptyState";
 import { useAuth } from "../hooks/useAuth";
 import { profileService } from "../services/profileService";
 import { resolveProfileImageUrl } from "./Profile/profileAdapter";
+import SafeImage from "../components/common/SafeImage";
 
 export default function PublicTravelerProfile() {
   const { identifier } = useParams();
@@ -46,12 +47,12 @@ export default function PublicTravelerProfile() {
           <>
             <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
               <div className="h-44 bg-gradient-to-br from-teal-100 to-slate-100 sm:h-56">
-                {profile.coverImage && <img src={resolveProfileImageUrl(profile.coverImage)} alt="" className="h-full w-full object-cover" />}
+                {profile.coverImage && <SafeImage src={resolveProfileImageUrl(profile.coverImage)} alt="" className="h-full w-full object-cover" />}
               </div>
               <div className="p-5 sm:p-8">
                 <div className="-mt-16 flex flex-wrap items-end gap-4">
                   {profile.profileImage
-                    ? <img src={resolveProfileImageUrl(profile.profileImage)} alt="" className="h-24 w-24 rounded-2xl border-4 border-white bg-white object-cover" />
+                    ? <SafeImage src={resolveProfileImageUrl(profile.profileImage)} alt="" className="h-24 w-24 rounded-2xl border-4 border-white bg-white object-cover" />
                     : <span className="grid h-24 w-24 place-items-center rounded-2xl border-4 border-white bg-teal-50 text-3xl font-black text-teal-800">{(profile.fullName || "T").slice(0, 1).toUpperCase()}</span>}
                   <div className="pb-1"><h1 className="text-2xl font-black text-slate-900">{profile.fullName}</h1>{profile.username && <p className="text-sm text-slate-500">@{profile.username}</p>}</div>
                 </div>

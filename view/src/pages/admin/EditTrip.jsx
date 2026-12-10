@@ -6,6 +6,7 @@ import { adminService } from "../../services/adminService";
 import TripItineraryEditor from "../../components/admin/trips/TripItineraryEditor";
 import { getTripFromResponse, getTripImage, getTripValue } from "../../utils/adminTrips";
 import DashboardSkeleton from "../../components/common/DashboardSkeleton";
+import SafeImage from "../../components/common/SafeImage";
 
 const fieldList = [
   ["title", "Trip title", "text", true],
@@ -117,7 +118,7 @@ export default function EditTrip() {
           <label className="flex items-center gap-3 rounded-xl bg-[#f1f8f7] p-4 text-sm font-semibold text-gray-700 sm:col-span-2"><input type="checkbox" checked={form.isFeatured} disabled={trip.approvalStatus !== "Approved"} onChange={(event) => setForm((current) => ({ ...current, isFeatured: event.target.checked }))} className="h-4 w-4 accent-[#006f68]" />Feature this approved trip</label>
           <label className="flex items-center gap-3 rounded-xl bg-[#f8faf9] p-4 text-sm font-semibold text-gray-700 sm:col-span-2"><input type="checkbox" checked={form.isPublic} onChange={(event) => setForm((current) => ({ ...current, isPublic: event.target.checked }))} className="h-4 w-4 accent-[#006f68]" />Show this trip in public listings</label>
           <label className="text-sm font-semibold text-gray-700 sm:col-span-2">Cover image URL<input type="url" value={form.coverImage.url} onChange={(event) => setForm((current) => ({ ...current, coverImage: { ...current.coverImage, url: event.target.value } }))} className={inputClass} /></label>
-          {form.coverImage.url && <div className="sm:col-span-2"><img src={form.coverImage.url} alt={form.coverImage.alt || "Trip cover"} className="h-56 w-full rounded-xl border border-gray-200 object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} onLoad={(event) => { event.currentTarget.style.display = "block"; }} /><a href={form.coverImage.url} download className="mt-2 inline-flex min-h-10 items-center rounded-xl border border-gray-200 px-4 text-sm font-semibold text-gray-700 hover:border-[#00796B] hover:text-[#00796B]">Download image</a></div>}
+          {form.coverImage.url && <div className="sm:col-span-2"><SafeImage src={form.coverImage.url} alt={form.coverImage.alt || "Trip cover"} className="h-56 w-full rounded-xl border border-gray-200 object-cover" /><a href={form.coverImage.url} download className="mt-2 inline-flex min-h-10 items-center rounded-xl border border-gray-200 px-4 text-sm font-semibold text-gray-700 hover:border-[#00796B] hover:text-[#00796B]">Download image</a></div>}
           <label className="text-sm font-semibold text-gray-700 sm:col-span-2">Description<textarea rows="5" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} className={`${inputClass} resize-y`} /></label>
           <TripItineraryEditor days={form.itinerary} onChange={(itinerary) => setForm((current) => ({ ...current, itinerary }))} />
         </div>

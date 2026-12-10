@@ -10,6 +10,7 @@ import StepItinerary from "./StepItinerary";
 import StepPreferences from "./StepPreferences";
 import StepReview from "./StepReview";
 import { platformService } from "../../services/platformService";
+import { calculateTripCostPerPerson } from "../../utils/formatters";
 
 const initialForm = {
   title: "",
@@ -51,6 +52,49 @@ const dateValue = (date, offset) => {
   ].join("-");
 };
 
+const inputDateValue = (value) => {
+  if (!value) return "";
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+};
+
+const imageValue = (image, alt) => ({
+  ...(image && typeof image === "object" ? image : {}),
+  url: typeof image === "string" ? image : image?.url || "",
+  alt: image?.alt || alt,
+});
+
+const formFromTrip = (trip) => ({
+  ...initialForm,
+  title: trip.title || "",
+  description: trip.description || "",
+  destination: trip.city || trip.destination || "",
+  country: trip.country || "",
+  state: trip.state || "",
+  city: trip.city || trip.destination || "",
+  famousPlaces: Array.isArray(trip.famousPlaces) ? [...trip.famousPlaces] : [],
+  category: trip.category || "",
+  coverImage: imageValue(trip.coverImage, "Trip cover image"),
+  images: Array.isArray(trip.images) ? trip.images.map((image) => imageValue(image, "Trip image")) : [],
+  startDate: inputDateValue(trip.startDate),
+  endDate: inputDateValue(trip.endDate),
+  totalBudget: trip.totalBudget ?? "",
+  maxMembers: trip.maxMembers ?? 4,
+  transportation: trip.transportation || "Other",
+  hotelPreference: trip.hotelPreference || "Budget",
+  foodPreference: trip.foodPreference || "Both",
+  activityPreference: trip.activityPreference || "",
+  itinerary: Array.isArray(trip.itinerary) ? trip.itinerary.map((day) => ({
+    ...day,
+    date: inputDateValue(day.date),
+    activities: Array.isArray(day.activities) ? day.activities.map((activity) => ({
+      ...activity,
+      date: inputDateValue(activity.date),
+    })) : [],
+  })) : [],
+  isPublic: trip.isPublic !== false,
+});
+
 const stepValidators = [
   (form) => {
     if (form.title.trim().length < 3) return "Trip title must be at least 3 characters.";
@@ -61,10 +105,10 @@ const stepValidators = [
     if (form.startDate > form.endDate) return "The end date must be on or after the start date.";
     return "";
   },
-  (form) => {
+  (form, minMembers = 1) => {
     if (form.totalBudget === "" || !Number.isFinite(Number(form.totalBudget)) || Number(form.totalBudget) < 0) return "Enter a valid total budget.";
-    if (form.pricePerPerson === "" || !Number.isFinite(Number(form.pricePerPerson)) || Number(form.pricePerPerson) < 0) return "Enter a valid price per person.";
-    if (!Number.isInteger(Number(form.maxMembers)) || Number(form.maxMembers) < 1) return "Maximum travelers must be at least one.";
+    if (!Number.isInteger(Number(form.maxMembers)) || Number(form.maxMembers) < minMembers) return `Maximum travelers must be at least ${minMembers}.`;
+    if (Number(form.maxMembers) > 100) return "Maximum travelers cannot exceed 100.";
     return "";
   },
   () => "",
@@ -72,11 +116,14 @@ const stepValidators = [
   () => "",
 ];
 
-export default function TripForm({ onCreated }) {
+export default function TripForm({ trip, onCreated, onUpdated, onCancel, onSubmittingChange, onImageUploadingChange }) {
   const navigate = useNavigate();
-  const [form, setForm] = useState(initialForm);
+  const isEditing = Boolean(trip);
+  const minMembers = Math.max(1, Number(trip?.currentMembers || 1));
+  const [form, setForm] = useState(() => trip ? formFromTrip(trip) : initialForm);
   const [currentStep, setCurrentStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
   const [categories, setCategories] = useState([]);
   const [categoryError, setCategoryError] = useState("");
   const [categoriesReloadKey, setCategoriesReloadKey] = useState(0);
@@ -217,7 +264,7 @@ export default function TripForm({ onCreated }) {
       toast.error(categoryError || "Trip categories are still loading.");
       return;
     }
-    const error = stepValidators[currentStep](form);
+    const error = stepValidators[currentStep](form, minMembers);
     if (error) {
       toast.error(error);
       return;
@@ -226,7 +273,7 @@ export default function TripForm({ onCreated }) {
   };
 
   const submit = async () => {
-    const error = stepValidators[0](form) || stepValidators[1](form);
+    const error = stepValidators[0](form) || stepValidators[1](form, minMembers);
     if (error) {
       toast.error(error);
       setCurrentStep(error.includes("budget") || error.includes("travelers") ? 1 : 0);
@@ -243,6 +290,7 @@ export default function TripForm({ onCreated }) {
     }
 
     setSubmitting(true);
+    onSubmittingChange?.(true);
     try {
       const payload = {
         ...form,
@@ -254,7 +302,7 @@ export default function TripForm({ onCreated }) {
         city: form.city,
         famousPlaces: form.famousPlaces,
         totalBudget: Number(form.totalBudget),
-        pricePerPerson: Number(form.pricePerPerson),
+        pricePerPerson: calculateTripCostPerPerson(form),
         maxMembers: Number(form.maxMembers),
         coverImage: { ...form.coverImage, url: form.coverImage.url.trim() },
         images: form.images
@@ -270,22 +318,29 @@ export default function TripForm({ onCreated }) {
           })),
         })),
       };
-      const result = await tripService.createTrip(payload);
-      if (result?.success === false) throw new Error(result.message || "Unable to create trip.");
-      toast.success(result?.message || "Trip submitted for review.");
-      if (onCreated) onCreated(result);
+      const result = isEditing
+        ? await tripService.updateTrip(trip._id, payload)
+        : await tripService.createTrip(payload);
+      if (result?.success === false) throw new Error(result.message || `Unable to ${isEditing ? "update" : "create"} trip.`);
+      toast.success(result?.message || (isEditing ? "Trip updated successfully." : "Trip submitted for review."));
+      if (isEditing && onUpdated) onUpdated(result);
+      else if (!isEditing && onCreated) onCreated(result);
       else navigate("/", { replace: true });
     } catch (error) {
-      toast.error(error.message || "Unable to create trip.");
+      toast.error(error.message || `Unable to ${isEditing ? "update" : "create"} trip.`);
     } finally {
       setSubmitting(false);
+      onSubmittingChange?.(false);
     }
   };
 
   const stepProps = { form, update: (key, value) => update(key, value), updateDates };
   const content = [
-    <StepBasicInfo key="basic" {...stepProps} categories={categories} categoryError={categoryError} onRetryCategories={retryCategories} />,
-    <StepBudget key="budget" {...stepProps} />,
+    <StepBasicInfo key="basic" {...stepProps} categories={categories} categoryError={categoryError} onRetryCategories={retryCategories} onImageUploadingChange={(uploading) => {
+      setImageUploading(uploading);
+      onImageUploadingChange?.(uploading);
+    }} />,
+    <StepBudget key="budget" {...stepProps} minMembers={minMembers} />,
     <StepPreferences key="preferences" {...stepProps} />,
     <StepItinerary
       key="itinerary"
@@ -300,7 +355,7 @@ export default function TripForm({ onCreated }) {
       onRemoveActivity={removeActivity}
       categories={categories}
     />,
-    <StepReview key="review" form={form} />,
+    <StepReview key="review" form={form} isEditing={isEditing} />,
   ];
 
   return (
@@ -312,7 +367,10 @@ export default function TripForm({ onCreated }) {
         onBack={() => setCurrentStep((step) => Math.max(step - 1, 0))}
         onNext={goNext}
         onSubmit={submit}
+        onCancel={onCancel}
         submitting={submitting}
+        busy={imageUploading}
+        isEditing={isEditing}
       />
     </section>
   );
